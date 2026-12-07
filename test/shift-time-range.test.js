@@ -1,19 +1,19 @@
 /**
- * 通常シフトを「開始・終了時刻（5 分刻み）」で申請するためのロジックのテスト
+ * 通常シフト・特別シフトを「開始・終了時刻（5 分刻み）」で申請するためのロジックのテスト
  * 実コード（js/modules/shiftRequest.js）を直接 import して検証する
  */
 
 const {
-  buildRegularShiftTimeOptions,
-  evaluateRegularShiftRange,
+  buildTimeOptions,
+  evaluateTimeRange,
   findFullTimeRanges,
 } = require('../js/modules/shiftRequest.js');
 
 const shift = (user_id, time_slot) => ({ user_id, time_slot });
 
-describe('buildRegularShiftTimeOptions', () => {
+describe('buildTimeOptions', () => {
   test('13:00〜18:00 を 5 分刻みで返す', () => {
-    const options = buildRegularShiftTimeOptions();
+    const options = buildTimeOptions('13:00', '18:00');
     expect(options[0]).toBe('13:00');
     expect(options[1]).toBe('13:05');
     expect(options[options.length - 1]).toBe('18:00');
@@ -21,41 +21,58 @@ describe('buildRegularShiftTimeOptions', () => {
   });
 });
 
-describe('evaluateRegularShiftRange', () => {
+describe('evaluateTimeRange', () => {
   test('空いていれば申請可能で、残り枠を返す', () => {
-    const result = evaluateRegularShiftRange([shift('u2', '13:00-14:00')], 'u1', 3, '13:15', '15:40');
+    const result = evaluateTimeRange([shift('u2', '13:00-14:00')], 'u1', 3, '13:15', '15:40');
     expect(result).toEqual({ ok: true, reason: null, remaining: 2 });
   });
 
   test('開始・終了が未選択なら未完了扱い', () => {
-    expect(evaluateRegularShiftRange([], 'u1', 3, '', '15:00')).toEqual({ ok: false, reason: 'incomplete', remaining: null });
+    expect(evaluateTimeRange([], 'u1', 3, '', '15:00')).toEqual({ ok: false, reason: 'incomplete', remaining: null });
   });
 
   test('終了が開始以前なら invalid', () => {
-    expect(evaluateRegularShiftRange([], 'u1', 3, '15:00', '15:00').reason).toBe('invalid');
-    expect(evaluateRegularShiftRange([], 'u1', 3, '15:00', '14:00').reason).toBe('invalid');
+    expect(evaluateTimeRange([], 'u1', 3, '15:00', '15:00').reason).toBe('invalid');
+    expect(evaluateTimeRange([], 'u1', 3, '15:00', '14:00').reason).toBe('invalid');
   });
 
   test('自分の既存シフトと重なれば duplicate', () => {
-    const result = evaluateRegularShiftRange([shift('u1', '13:00-13:30')], 'u1', 3, '13:25', '14:00');
+    const result = evaluateTimeRange([shift('u1', '13:00-13:30')], 'u1', 3, '13:25', '14:00');
     expect(result.ok).toBe(false);
     expect(result.reason).toBe('duplicate');
   });
 
   test('自分の既存シフトと端で接するだけなら申請可能', () => {
-    expect(evaluateRegularShiftRange([shift('u1', '13:00-13:30')], 'u1', 3, '13:30', '14:00').ok).toBe(true);
+    expect(evaluateTimeRange([shift('u1', '13:00-13:30')], 'u1', 3, '13:30', '14:00').ok).toBe(true);
   });
 
   test('時間帯の一部でも満員なら full', () => {
     const shifts = [shift('u2', '14:00-14:30'), shift('u3', '14:00-15:00')];
-    const result = evaluateRegularShiftRange(shifts, 'u1', 2, '13:00', '16:00');
+    const result = evaluateTimeRange(shifts, 'u1', 2, '13:00', '16:00');
     expect(result).toEqual({ ok: false, reason: 'full', remaining: 0 });
   });
 
   test('残り枠は時間帯の中で最も少ない時点の値', () => {
     const shifts = [shift('u2', '13:00-14:00'), shift('u3', '13:30-15:00')];
     // 13:30-14:00 が 2 人で残り 1
-    expect(evaluateRegularShiftRange(shifts, 'u1', 3, '13:00', '16:00').remaining).toBe(1);
+    expect(evaluateTimeRange(shifts, 'u1', 3, '13:00', '16:00').remaining).toBe(1);
+  });
+});
+
+describe('buildTimeOptions（特別シフトの時間内）', () => {
+  test('指定した開始〜終了を 5 分刻みで返す', () => {
+    expect(buildTimeOptions('10:00', '10:30')).toEqual(['10:00', '10:05', '10:10', '10:15', '10:20', '10:25', '10:30']);
+  });
+});
+
+describe('evaluateTimeRange（人数制限なし = 特別シフト）', () => {
+  test('capacity が null なら他の人と重なっても申請可能で、残り枠は出さない', () => {
+    const shifts = [shift('u2', '10:00-12:00'), shift('u3', '10:00-12:00')];
+    expect(evaluateTimeRange(shifts, 'u1', null, '10:15', '11:40')).toEqual({ ok: true, reason: null, remaining: null });
+  });
+
+  test('capacity が null でも自分の申請と重なれば duplicate', () => {
+    expect(evaluateTimeRange([shift('u1', '10:00-10:30')], 'u1', null, '10:20', '11:00').reason).toBe('duplicate');
   });
 });
 
@@ -79,17 +96,20 @@ describe('findFullTimeRanges', () => {
   });
 });
 
-describe('createRegularRangePicker / updateSubmitButton', () => {
-  const { createRegularRangePicker, updateSubmitButton } = require('../js/modules/shiftRequest.js');
+describe('createRegularRangePicker / createSpecialRangePicker / updateSubmitButton', () => {
+  const { createRegularRangePicker, createSpecialRangePicker, updateSubmitButton } = require('../js/modules/shiftRequest.js');
   let selectedRange;
-  let selectedSlots;
+  let selectedSpecial;
 
   beforeEach(() => {
     selectedRange = null;
-    selectedSlots = [];
+    selectedSpecial = {};
     global.getSelectedRegularRange = () => selectedRange;
     global.setSelectedRegularRange = (r) => { selectedRange = r; };
-    global.getSelectedTimeSlots = () => selectedSlots;
+    global.getSelectedSpecialRanges = () => selectedSpecial;
+    global.setSelectedSpecialRange = (uuid, r) => {
+      if (r) selectedSpecial[uuid] = r; else delete selectedSpecial[uuid];
+    };
     global.mergeConsecutiveTimeSlots = require('../js/modules/utils.js').mergeConsecutiveTimeSlots;
     document.body.innerHTML = `
       <div id="dateDetailModal"><div id="dateDetailContainer"></div>
@@ -101,9 +121,9 @@ describe('createRegularRangePicker / updateSubmitButton', () => {
     const picker = createRegularRangePicker(shifts, 'u1', capacity);
     document.getElementById('dateDetailContainer').appendChild(picker);
     return {
-      start: picker.querySelector('.regular-range-start'),
-      end: picker.querySelector('.regular-range-end'),
-      status: picker.querySelector('.regular-range-status'),
+      start: picker.querySelector('.time-range-start'),
+      end: picker.querySelector('.time-range-end'),
+      status: picker.querySelector('.time-range-status'),
       picker,
     };
   };
@@ -156,22 +176,64 @@ describe('createRegularRangePicker / updateSubmitButton', () => {
     expect(picker.textContent).toContain('16:00-16:30');
   });
 
-  test('updateSubmitButton は通常シフトの時間帯と特別シフト枠をあわせて数える', () => {
+  const specialShift = { uuid: 'ss-1', date: '2026-12-14', start_time: '10:00', end_time: '12:00' };
+  const renderSpecial = (applications) => {
+    const picker = createSpecialRangePicker(specialShift, applications, 'u1');
+    document.getElementById('dateDetailContainer').appendChild(picker);
+    return {
+      start: picker.querySelector('.time-range-start'),
+      end: picker.querySelector('.time-range-end'),
+      status: picker.querySelector('.time-range-status'),
+      picker,
+    };
+  };
+
+  test('特別シフト: 選択肢は特別シフトの時間内（開始 10:00〜11:55、終了 10:05〜12:00）', () => {
+    const { start, end } = renderSpecial([]);
+    const values = (sel) => Array.from(sel.options).map(o => o.value).filter(Boolean);
+    expect(values(start)[0]).toBe('10:00');
+    expect(values(start).slice(-1)[0]).toBe('11:55');
+    expect(values(end)[0]).toBe('10:05');
+    expect(values(end).slice(-1)[0]).toBe('12:00');
+  });
+
+  test('特別シフト: 選んだ時間帯が特別シフトごとに選択され、残り枠は表示しない', () => {
+    const { start, end, status } = renderSpecial([{ user_id: 'u2', time_slot: '10:00-12:00' }]);
+    choose(start, '10:15');
+    choose(end, '11:40');
+
+    expect(selectedSpecial).toEqual({ 'ss-1': '10:15-11:40' });
+    expect(status.textContent).toContain('10:15〜11:40');
+    expect(status.textContent).not.toContain('残り枠');
+    expect(document.querySelector('.submit-btn').disabled).toBe(false);
+  });
+
+  test('特別シフト: 自分の申請済み時間帯と重なると選択されない', () => {
+    const { start, end, status, picker } = renderSpecial([{ user_id: 'u1', time_slot: '10:00-10:30' }]);
+    expect(picker.textContent).toContain('あなたの申請済み: 10:00-10:30');
+    choose(start, '10:20');
+    choose(end, '11:00');
+
+    expect(selectedSpecial).toEqual({});
+    expect(status.textContent).toContain('重なっています');
+  });
+
+  test('updateSubmitButton は通常シフトの時間帯と特別シフトの時間帯をあわせて数える', () => {
     selectedRange = '13:00-14:00';
-    selectedSlots = ['10:00-10:30'];
+    selectedSpecial = { 'ss-1': '10:00-10:30' };
     updateSubmitButton();
     expect(document.querySelector('.submit-btn').textContent).toContain('2');
   });
 });
 
-describe('submitDateDetailShiftRequest（通常シフトの時間帯申請）', () => {
+describe('submitDateDetailShiftRequest', () => {
   const { submitDateDetailShiftRequest } = require('../js/modules/shiftRequest.js');
   let selectedRange;
-  let selectedSlots;
+  let selectedSpecial;
 
   beforeEach(() => {
     selectedRange = '13:15-15:40';
-    selectedSlots = [];
+    selectedSpecial = {};
     document.body.innerHTML = `
       <div id="dateDetailModal">
         <button class="submit-btn"></button><button class="cancel-btn"></button>
@@ -181,9 +243,8 @@ describe('submitDateDetailShiftRequest（通常シフトの時間帯申請）', 
     global.setCurrentDetailDateKey = jest.fn();
     global.getSelectedRegularRange = () => selectedRange;
     global.setSelectedRegularRange = (r) => { selectedRange = r; };
-    global.getSelectedTimeSlots = () => selectedSlots;
-    global.setSelectedTimeSlots = (s) => { selectedSlots = s; };
-    global.getSpecialShifts = () => [];
+    global.getSelectedSpecialRanges = () => selectedSpecial;
+    global.setSelectedSpecialRanges = (v) => { selectedSpecial = v; };
     global.setScrollToShiftAfterLoad = jest.fn();
     global.switchToTab = jest.fn();
     global.setCurrentShiftCounts = jest.fn();
@@ -219,6 +280,22 @@ describe('submitDateDetailShiftRequest（通常シフトの時間帯申請）', 
 
     expect(alert).toHaveBeenCalledWith(expect.stringContaining('満員'));
     expect(switchToTab).not.toHaveBeenCalled();
+  });
+
+  test('特別シフトの時間帯は特別シフトごとに 1 件として送信する', async () => {
+    selectedRange = null;
+    selectedSpecial = { 'ss-1': '10:15-11:40' };
+    API.applyForSpecialShift.mockResolvedValue({ success: true });
+
+    await submitDateDetailShiftRequest();
+
+    expect(API.createMultipleShifts).not.toHaveBeenCalled();
+    expect(API.applyForSpecialShift).toHaveBeenCalledWith('ss-1', {
+      user_id: 'u1',
+      user_name: 'ユーザー1',
+      time_slot: '10:15-11:40',
+    });
+    expect(setScrollToShiftAfterLoad).toHaveBeenCalledWith({ date: '2026-12-14', timeSlots: ['10:15-11:40'] });
   });
 
   test('時間帯も特別シフト枠も選ばれていなければ送信しない', async () => {

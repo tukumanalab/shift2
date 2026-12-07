@@ -7,114 +7,47 @@
 // ============================================================
 
 describe('openSpecialShiftApplicationModal - 特別シフト名の表示', () => {
-  const setupDOM = () => {
-    document.body.innerHTML = `
-      <div id="container"></div>
-      <div id="modal" style="display:none;"></div>
-      <div id="title"></div>
-    `;
-  };
+  const { openSpecialShiftApplicationModal } = require('../js/modules/shiftRequest.js');
+  let container;
 
-  const setupGlobals = () => {
-    global.getSpecialShiftsForDate = jest.fn();
-    global.buildSpecialShiftSlots = jest.fn((_start, _end) => []);
-    global.toggleTimeSlotSelection = jest.fn();
-    global.API = {
-      getSpecialShiftApplications: jest.fn().mockResolvedValue({ success: true, data: [] }),
-    };
-  };
-
-  const defineOpenSpecialShiftApplicationModal = () => {
-    global.openSpecialShiftApplicationModal = async function(dateKey, currentUser, container) {
-      const specialShifts = getSpecialShiftsForDate(dateKey);
-
-      const applicationsResults = await Promise.all(
-        specialShifts.map(shift => API.getSpecialShiftApplications(shift.uuid))
-      );
-
-      const heading = document.createElement('div');
-      heading.className = 'special-shift-heading';
-      heading.textContent = '特別シフト申請';
-      container.appendChild(heading);
-
-      specialShifts.forEach((shift, index) => {
-        const result = applicationsResults[index];
-        const applications = (result && result.success) ? result.data : [];
-
-        // 特別シフト名を表示
-        if (shift.name) {
-          const nameDiv = document.createElement('div');
-          nameDiv.className = 'special-shift-name';
-          nameDiv.textContent = shift.name;
-          container.appendChild(nameDiv);
-        }
-
-        const slots = buildSpecialShiftSlots(shift.start_time, shift.end_time);
-        slots.forEach(slot => {
-          const isApplied = currentUser &&
-            applications.some(app => app.user_id === currentUser.sub && app.time_slot === slot);
-          const slotDiv = document.createElement('div');
-          slotDiv.className = 'date-detail-slot';
-          slotDiv.dataset.slot = slot;
-          slotDiv.dataset.slotType = 'special';
-          slotDiv.dataset.specialShiftUuid = shift.uuid;
-          slotDiv.textContent = slot;
-          if (isApplied) {
-            slotDiv.classList.add('disabled');
-          } else {
-            slotDiv.classList.add('selectable');
-            slotDiv.onclick = () => toggleTimeSlotSelection(slotDiv, slot);
-          }
-          container.appendChild(slotDiv);
-        });
-      });
-    };
+  const open = async (specialShifts) => {
+    global.getSpecialShifts = jest.fn(() => specialShifts.map(s => ({ date: '2026-04-20', ...s })));
+    await openSpecialShiftApplicationModal('2026-04-20', { sub: 'user-1' }, container);
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    setupDOM();
-    setupGlobals();
-    defineOpenSpecialShiftApplicationModal();
+    document.body.innerHTML = '<div id="container"></div>';
+    container = document.getElementById('container');
+    global.mergeConsecutiveTimeSlots = require('../js/modules/utils.js').mergeConsecutiveTimeSlots;
+    global.setSelectedSpecialRange = jest.fn();
+    global.API = {
+      getSpecialShiftApplications: jest.fn().mockResolvedValue({ success: true, data: [] }),
+    };
   });
 
   test('特別シフト名が申請モーダルに表示される', async () => {
-    global.getSpecialShiftsForDate = jest.fn(() => [
-      { uuid: 'shift-1', name: '夏期特別シフト', start_time: '09:00', end_time: '10:00' },
-    ]);
-    global.buildSpecialShiftSlots = jest.fn(() => ['09:00-09:30', '09:30-10:00']);
-
-    const container = document.getElementById('container');
-    await openSpecialShiftApplicationModal('2026-04-20', { sub: 'user-1' }, container);
+    await open([{ uuid: 'shift-1', name: '夏期特別シフト', start_time: '09:00', end_time: '10:00' }]);
 
     const nameDiv = container.querySelector('.special-shift-name');
     expect(nameDiv).not.toBeNull();
     expect(nameDiv.textContent).toBe('夏期特別シフト');
   });
 
-  test('複数の特別シフトがある場合、それぞれの名前が表示される', async () => {
-    global.getSpecialShiftsForDate = jest.fn(() => [
+  test('複数の特別シフトがある場合、それぞれの名前と時間帯選択が表示される', async () => {
+    await open([
       { uuid: 'shift-1', name: 'シフトA', start_time: '09:00', end_time: '10:00' },
       { uuid: 'shift-2', name: 'シフトB', start_time: '13:00', end_time: '14:00' },
     ]);
-    global.buildSpecialShiftSlots = jest.fn(() => ['09:00-09:30']);
-
-    const container = document.getElementById('container');
-    await openSpecialShiftApplicationModal('2026-04-20', { sub: 'user-1' }, container);
 
     const nameDivs = container.querySelectorAll('.special-shift-name');
     expect(nameDivs.length).toBe(2);
     expect(nameDivs[0].textContent).toBe('シフトA');
     expect(nameDivs[1].textContent).toBe('シフトB');
+    expect(container.querySelectorAll('.time-range-picker').length).toBe(2);
   });
 
   test('name が未設定の特別シフトでは名前要素が表示されない', async () => {
-    global.getSpecialShiftsForDate = jest.fn(() => [
-      { uuid: 'shift-1', name: null, start_time: '09:00', end_time: '10:00' },
-    ]);
-
-    const container = document.getElementById('container');
-    await openSpecialShiftApplicationModal('2026-04-20', { sub: 'user-1' }, container);
+    await open([{ uuid: 'shift-1', name: null, start_time: '09:00', end_time: '10:00' }]);
 
     expect(container.querySelector('.special-shift-name')).toBeNull();
   });

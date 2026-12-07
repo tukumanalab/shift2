@@ -212,7 +212,7 @@ async function openDateDetailModal(dateKey) {
 
     // グローバル変数を設定
     setCurrentDetailDateKey(dateKey);
-    setSelectedTimeSlots([]);
+    setSelectedSpecialRanges({});
     setSelectedRegularRange(null);
 
     title.textContent = `${year}年${month}月${day}日 (${weekday}) のシフト枠`;
@@ -265,18 +265,21 @@ async function openDateDetailModal(dateKey) {
 }
 
 /**
- * 通常シフトの申請時間帯を選ぶ UI（開始・終了のセレクト）を生成する
- * 選択結果は setSelectedRegularRange() に保存される（申請できない時間帯なら null）
- * @param {Array} shiftsForDate - その日の全員の通常シフト
- * @param {string|null} userId - ログインユーザーID
- * @param {number} capacity - その日の人数設定
+ * 開始・終了時刻を選ぶ UI（セレクト 2 つ + 判定結果の表示）を生成する
+ * @param {Object} options
+ * @param {string} options.windowStart - 選べる最も早い時刻（HH:MM）
+ * @param {string} options.windowEnd - 選べる最も遅い時刻（HH:MM）
+ * @param {Array<{user_id: string, time_slot: string}>} options.shifts - 判定に使う既存の申請
+ * @param {string|null} options.userId - ログインユーザーID
+ * @param {number|null} options.capacity - 人数設定（null なら人数制限なし）
+ * @param {function(string|null): void} options.onSelect - 申請できる時間帯 "HH:MM-HH:MM"（できなければ null）を受け取る
  * @returns {HTMLElement}
  */
-function createRegularRangePicker(shiftsForDate, userId, capacity) {
+function createTimeRangePicker({ windowStart, windowEnd, shifts, userId, capacity, onSelect }) {
     const picker = document.createElement('div');
-    picker.className = 'regular-range-picker';
+    picker.className = 'time-range-picker';
 
-    const times = buildRegularShiftTimeOptions();
+    const times = buildTimeOptions(windowStart, windowEnd);
     const createSelect = (className, label, options) => {
         const select = document.createElement('select');
         select.className = className;
@@ -285,11 +288,11 @@ function createRegularRangePicker(shiftsForDate, userId, capacity) {
         options.forEach(t => select.appendChild(new Option(t, t)));
         return select;
     };
-    const startSelect = createSelect('regular-range-start', '開始時刻', times.slice(0, -1));
-    const endSelect = createSelect('regular-range-end', '終了時刻', times.slice(1));
+    const startSelect = createSelect('time-range-start', '開始時刻', times.slice(0, -1));
+    const endSelect = createSelect('time-range-end', '終了時刻', times.slice(1));
 
     const row = document.createElement('div');
-    row.className = 'regular-range-row';
+    row.className = 'time-range-row';
     const startLabel = document.createElement('label');
     startLabel.append('開始 ', startSelect);
     const separator = document.createElement('span');
@@ -299,7 +302,7 @@ function createRegularRangePicker(shiftsForDate, userId, capacity) {
     row.append(startLabel, separator, endLabel);
 
     const status = document.createElement('div');
-    status.className = 'regular-range-status';
+    status.className = 'time-range-status';
 
     picker.append(row, status);
 
@@ -307,13 +310,15 @@ function createRegularRangePicker(shiftsForDate, userId, capacity) {
     const addInfo = (label, ranges) => {
         if (ranges.length === 0) return;
         const info = document.createElement('div');
-        info.className = 'regular-range-info';
+        info.className = 'time-range-info';
         info.textContent = `${label}: ${ranges.join('、')}`;
         picker.appendChild(info);
     };
-    const mySlots = shiftsForDate.filter(s => s.user_id === userId).map(s => s.time_slot);
+    const mySlots = shifts.filter(s => s.user_id === userId).map(s => s.time_slot);
     addInfo('あなたの申請済み', mergeConsecutiveTimeSlots(mySlots));
-    addInfo('満員の時間帯', findFullTimeRanges(shiftsForDate, capacity));
+    if (capacity !== null) {
+        addInfo('満員の時間帯', findFullTimeRanges(shifts, capacity));
+    }
 
     const messages = {
         incomplete: '開始と終了の時刻を選んでください（5 分単位）',
@@ -325,15 +330,16 @@ function createRegularRangePicker(shiftsForDate, userId, capacity) {
     const update = () => {
         const start = startSelect.value;
         const end = endSelect.value;
-        const result = evaluateRegularShiftRange(shiftsForDate, userId, capacity, start, end);
+        const result = evaluateTimeRange(shifts, userId, capacity, start, end);
 
-        setSelectedRegularRange(result.ok ? `${start}-${end}` : null);
+        onSelect(result.ok ? `${start}-${end}` : null);
         status.classList.toggle('ok', result.ok);
         status.classList.toggle('error', !result.ok && result.reason !== 'incomplete');
 
         if (result.ok) {
             const duration = formatMinutesAsJapaneseDuration(timeToMinutes(end) - timeToMinutes(start));
-            status.textContent = `${start}〜${end}（${duration}）・残り枠 ${result.remaining} 人`;
+            const remaining = result.remaining === null ? '' : `・残り枠 ${result.remaining} 人`;
+            status.textContent = `${start}〜${end}（${duration}）${remaining}`;
         } else {
             status.textContent = messages[result.reason];
         }
@@ -354,6 +360,42 @@ function createRegularRangePicker(shiftsForDate, userId, capacity) {
 }
 
 /**
+ * 通常シフトの時間帯選択 UI（13:00〜18:00、人数制限あり）
+ * @param {Array} shiftsForDate - その日の全員の通常シフト
+ * @param {string|null} userId - ログインユーザーID
+ * @param {number} capacity - その日の人数設定
+ * @returns {HTMLElement}
+ */
+function createRegularRangePicker(shiftsForDate, userId, capacity) {
+    return createTimeRangePicker({
+        windowStart: REGULAR_SHIFT_START_TIME,
+        windowEnd: REGULAR_SHIFT_END_TIME,
+        shifts: shiftsForDate,
+        userId,
+        capacity,
+        onSelect: setSelectedRegularRange,
+    });
+}
+
+/**
+ * 特別シフトの時間帯選択 UI（特別シフトの時間内、人数制限なし）
+ * @param {Object} specialShift - 特別シフト（uuid, start_time, end_time）
+ * @param {Array} applications - その特別シフトへの全員の申請
+ * @param {string|null} userId - ログインユーザーID
+ * @returns {HTMLElement}
+ */
+function createSpecialRangePicker(specialShift, applications, userId) {
+    return createTimeRangePicker({
+        windowStart: specialShift.start_time,
+        windowEnd: specialShift.end_time,
+        shifts: applications,
+        userId,
+        capacity: null,
+        onSelect: range => setSelectedSpecialRange(specialShift.uuid, range),
+    });
+}
+
+/**
  * 特別シフトが存在するかチェックする関数
  * @param {string} dateKey - 日付キー（YYYY-MM-DD形式）
  * @returns {boolean} 特別シフトが存在する場合true
@@ -367,39 +409,14 @@ function checkHasSpecialShifts(dateKey) {
 }
 
 /**
- * 時間枠の選択状態をトグルする関数
- * @param {HTMLElement} slotDiv - 時間枠のDOM要素
- * @param {string} slot - 時間枠文字列
- */
-function toggleTimeSlotSelection(slotDiv, slot) {
-    if (slotDiv.classList.contains('disabled')) return;
-
-    const isSelected = slotDiv.classList.contains('selected');
-    const selectedTimeSlots = getSelectedTimeSlots();
-
-    if (isSelected) {
-        // 選択解除
-        slotDiv.classList.remove('selected');
-        setSelectedTimeSlots(selectedTimeSlots.filter(s => s !== slot));
-    } else {
-        // 選択
-        slotDiv.classList.add('selected');
-        selectedTimeSlots.push(slot);
-        setSelectedTimeSlots(selectedTimeSlots);
-    }
-
-    updateSubmitButton();
-}
-
-/**
  * 申請ボタンの有効/無効を更新する関数
  */
 function updateSubmitButton() {
     const submitBtn = document.querySelector('#dateDetailModal .submit-btn');
     if (!submitBtn) return;
 
-    // 通常シフトの時間帯（最大 1 件）と特別シフトの選択枠をあわせて数える
-    const count = getSelectedTimeSlots().length + (getSelectedRegularRange() ? 1 : 0);
+    // 通常シフトの時間帯（最大 1 件）と特別シフトの時間帯（特別シフトごとに最大 1 件）をあわせて数える
+    const count = Object.keys(getSelectedSpecialRanges()).length + (getSelectedRegularRange() ? 1 : 0);
 
     if (count > 0) {
         submitBtn.disabled = false;
@@ -419,7 +436,7 @@ function closeDateDetailModal() {
 
     // 選択状態をリセット
     setCurrentDetailDateKey(null);
-    setSelectedTimeSlots([]);
+    setSelectedSpecialRanges({});
     setSelectedRegularRange(null);
 
     // 通常シフト用のsubmitボタンを元に戻す
@@ -440,10 +457,10 @@ async function submitDateDetailShiftRequest() {
     }
 
     const currentDetailDateKey = getCurrentDetailDateKey();
-    const selectedTimeSlots = getSelectedTimeSlots();
+    const selectedSpecialRanges = Object.entries(getSelectedSpecialRanges());
     const selectedRegularRange = getSelectedRegularRange();
 
-    if (!currentDetailDateKey || (selectedTimeSlots.length === 0 && !selectedRegularRange)) {
+    if (!currentDetailDateKey || (selectedSpecialRanges.length === 0 && !selectedRegularRange)) {
         alert('時間帯を選択してください。');
         return;
     }
@@ -464,17 +481,6 @@ async function submitDateDetailShiftRequest() {
     submitBtn.innerHTML = '<span style="display: inline-block; margin-right: 5px;">⏳</span>申請中...';
 
     try {
-        // 特別シフトスロットのマップを構築（timeSlot → specialShiftUuid）
-        const specialSlotMap = new Map();
-        for (const shift of getSpecialShiftsForDate(currentDetailDateKey)) {
-            for (const slot of buildSpecialShiftSlots(shift.start_time, shift.end_time)) {
-                specialSlotMap.set(slot, shift.uuid);
-            }
-        }
-
-        // selectedTimeSlots は特別シフト枠のみ（通常シフトは開始・終了で選んだ 1 つの時間帯）
-        const specialSlots = selectedTimeSlots.filter(s => specialSlotMap.has(s));
-
         // 通常シフト申請
         const successSlots = [];
         if (selectedRegularRange) {
@@ -496,17 +502,20 @@ async function submitDateDetailShiftRequest() {
             }
         }
 
-        // 特別スロット申請（スロットごとに個別送信）
-        for (const slot of specialSlots) {
-            const result = await API.applyForSpecialShift(specialSlotMap.get(slot), {
+        // 特別シフト申請（特別シフトごとに選んだ 1 つの時間帯を送信）
+        for (const [specialShiftUuid, range] of selectedSpecialRanges) {
+            const result = await API.applyForSpecialShift(specialShiftUuid, {
                 user_id: currentUser.sub,
                 user_name: currentUser.name,
-                time_slot: slot
+                time_slot: range
             });
-            if (!result.success && result.error !== 'duplicate') {
+            if (result.success) {
+                successSlots.push(range);
+            } else if (result.error === 'duplicate') {
+                alert(`${range} は申請済みの時間帯と重なっているため、申請できませんでした。`);
+            } else {
                 throw new Error(result.error || '特別シフト申請に失敗しました');
             }
-            if (result.success) successSlots.push(slot);
         }
 
         // 申請した日付を保存（モーダルを閉じる前に）
@@ -722,27 +731,6 @@ function minutesToTime(mins) {
 }
 
 /**
- * 特別シフトの時間帯を30分スロットに分割する純粋関数
- * @param {string} startTime - 開始時刻（HH:MM形式）
- * @param {string} endTime - 終了時刻（HH:MM形式）
- * @returns {string[]} 30分スロットの配列（例: ['10:00-10:30', '10:30-11:00']）
- */
-function buildSpecialShiftSlots(startTime, endTime) {
-    if (!startTime || !endTime) return [];
-
-    const startMins = timeToMinutes(startTime);
-    const endMins = timeToMinutes(endTime);
-
-    if (isNaN(startMins) || isNaN(endMins) || startMins >= endMins) return [];
-
-    const slots = [];
-    for (let cur = startMins; cur < endMins; cur += 30) {
-        slots.push(`${minutesToTime(cur)}-${minutesToTime(cur + 30)}`);
-    }
-    return slots;
-}
-
-/**
  * シフトの日付をYYYY-MM-DD形式に正規化する
  * @param {string|Date} date - 日付（ISO文字列、YYYY-MM-DD、またはDateオブジェクト）
  * @returns {string} YYYY-MM-DD形式の日付文字列
@@ -770,7 +758,7 @@ function getSpecialShiftsForDate(dateKey) {
 }
 
 /**
- * 特別シフト申請モーダルを表示する関数（30分スロット単位）
+ * 特別シフト申請セクションを表示する関数（特別シフトごとに開始・終了時刻を選ぶ）
  * @param {string} dateKey - 日付キー（YYYY-MM-DD形式）
  * @param {Object} currentUser - 現在のユーザーオブジェクト
  * @param {HTMLElement} container - コンテナ要素
@@ -780,7 +768,7 @@ function getSpecialShiftsForDate(dateKey) {
 async function openSpecialShiftApplicationModal(dateKey, currentUser, container, modal, title) {
     const specialShifts = getSpecialShiftsForDate(dateKey);
 
-    // 各特別シフトへの申請済みスロットを並行取得
+    // 各特別シフトへの申請（全員分）を並行取得
     const applicationsResults = await Promise.all(
         specialShifts.map(shift => API.getSpecialShiftApplications(shift.uuid))
     );
@@ -803,45 +791,28 @@ async function openSpecialShiftApplicationModal(dateKey, currentUser, container,
             container.appendChild(nameDiv);
         }
 
-        const slots = buildSpecialShiftSlots(shift.start_time, shift.end_time);
-        slots.forEach(slot => {
-            const isApplied = currentUser &&
-                applications.some(app => app.user_id === currentUser.sub && app.time_slot === slot);
-
-            const slotDiv = document.createElement('div');
-            slotDiv.className = 'date-detail-slot';
-            slotDiv.dataset.slot = slot;
-            slotDiv.dataset.slotType = 'special';
-            slotDiv.dataset.specialShiftUuid = shift.uuid;
-            slotDiv.textContent = slot;
-
-            if (isApplied) {
-                slotDiv.classList.add('disabled');
-            } else {
-                slotDiv.classList.add('selectable');
-                slotDiv.onclick = () => toggleTimeSlotSelection(slotDiv, slot);
-            }
-
-            container.appendChild(slotDiv);
-        });
+        container.appendChild(
+            createSpecialRangePicker(shift, applications, currentUser ? currentUser.sub : null)
+        );
     });
 }
 
-// ---- 通常シフト（開始・終了時刻を 5 分刻みで選ぶ方式） ----
+// ---- 開始・終了時刻（5 分刻み）で申請するための共通処理 ----
 
 const REGULAR_SHIFT_START_TIME = '13:00';
 const REGULAR_SHIFT_END_TIME = '18:00';
-const REGULAR_SHIFT_STEP_MINUTES = 5;
+const TIME_STEP_MINUTES = 5;
 
 /**
- * 通常シフトの開始・終了時刻の選択肢（13:00〜18:00、5 分刻み）
+ * 開始・終了時刻の選択肢（startTime〜endTime、5 分刻み）
+ * @param {string} startTime - HH:MM
+ * @param {string} endTime - HH:MM
  * @returns {string[]}
  */
-function buildRegularShiftTimeOptions() {
+function buildTimeOptions(startTime, endTime) {
     const options = [];
-    const start = timeToMinutes(REGULAR_SHIFT_START_TIME);
-    const end = timeToMinutes(REGULAR_SHIFT_END_TIME);
-    for (let m = start; m <= end; m += REGULAR_SHIFT_STEP_MINUTES) {
+    const end = timeToMinutes(endTime);
+    for (let m = timeToMinutes(startTime); m <= end; m += TIME_STEP_MINUTES) {
         options.push(minutesToTime(m));
     }
     return options;
@@ -877,15 +848,15 @@ function countShiftsAt(ranges, minute) {
 
 /**
  * 選んだ時間帯が申請できるかを判定する
- * @param {Array<{user_id: string, time_slot: string}>} shiftsForDate - その日の全員の通常シフト
+ * @param {Array<{user_id: string, time_slot: string}>} shiftsForDate - 判定に使う既存の申請（全員分）
  * @param {string} userId - 申請するユーザー
- * @param {number} capacity - その日の人数設定
+ * @param {number|null} capacity - 人数設定（null なら人数制限なし = 特別シフト）
  * @param {string} startTime - 開始（HH:MM）
  * @param {string} endTime - 終了（HH:MM）
  * @returns {{ok: boolean, reason: null|'incomplete'|'invalid'|'duplicate'|'full', remaining: number|null}}
- *   remaining は時間帯の中で最も空きが少ない時点の残り枠
+ *   remaining は時間帯の中で最も空きが少ない時点の残り枠（人数制限なしなら null）
  */
-function evaluateRegularShiftRange(shiftsForDate, userId, capacity, startTime, endTime) {
+function evaluateTimeRange(shiftsForDate, userId, capacity, startTime, endTime) {
     if (!startTime || !endTime) {
         return { ok: false, reason: 'incomplete', remaining: null };
     }
@@ -906,8 +877,12 @@ function evaluateRegularShiftRange(shiftsForDate, userId, capacity, startTime, e
         return { ok: false, reason: 'duplicate', remaining: null };
     }
 
+    if (capacity === null) {
+        return { ok: true, reason: null, remaining: null };
+    }
+
     let maxCount = 0;
-    for (let m = target.start; m < target.end; m += REGULAR_SHIFT_STEP_MINUTES) {
+    for (let m = target.start; m < target.end; m += TIME_STEP_MINUTES) {
         maxCount = Math.max(maxCount, countShiftsAt(overlapping, m));
     }
     const remaining = Math.max(0, capacity - maxCount);
@@ -932,7 +907,7 @@ function findFullTimeRanges(shiftsForDate, capacity) {
 
     const result = [];
     let fullStart = null;
-    for (let m = dayStart; m <= dayEnd; m += REGULAR_SHIFT_STEP_MINUTES) {
+    for (let m = dayStart; m <= dayEnd; m += TIME_STEP_MINUTES) {
         const isFull = m < dayEnd && countShiftsAt(ranges, m) >= capacity;
         if (isFull && fullStart === null) {
             fullStart = m;
@@ -946,11 +921,14 @@ function findFullTimeRanges(shiftsForDate, capacity) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-        buildRegularShiftTimeOptions,
-        evaluateRegularShiftRange,
+        buildTimeOptions,
+        evaluateTimeRange,
         findFullTimeRanges,
         createRegularRangePicker,
+        createSpecialRangePicker,
         updateSubmitButton,
-        submitDateDetailShiftRequest
+        submitDateDetailShiftRequest,
+        openDateDetailModal,
+        openSpecialShiftApplicationModal
     };
 }

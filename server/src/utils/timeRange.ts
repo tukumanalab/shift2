@@ -2,9 +2,7 @@
  * 通常シフトの時間帯（"HH:MM-HH:MM"）を扱うユーティリティ
  */
 
-/** 通常シフトの受付時間帯と刻み（分） */
-export const REGULAR_SHIFT_START = 13 * 60;
-export const REGULAR_SHIFT_END = 18 * 60;
+/** 申請時間の刻み（分） */
 export const SHIFT_STEP_MINUTES = 5;
 
 export interface TimeRange {
@@ -30,18 +28,33 @@ export function parseTimeRange(timeSlot: string): TimeRange | null {
 }
 
 /**
- * 通常シフトとして申請可能な時間帯か（13:00〜18:00 の範囲内、5 分刻み）
+ * "HH:MM" を分に変換する。不正なら NaN
  */
-export function isValidRegularShiftRange(timeSlot: string): boolean {
+function timeToMinutes(time: string): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time || '');
+  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
+}
+
+/**
+ * 時間帯が [windowStart, windowEnd] の範囲内に収まり、5 分刻みになっているか
+ */
+export function isValidRangeWithin(timeSlot: string, windowStart: string, windowEnd: string): boolean {
   const range = parseTimeRange(timeSlot);
   if (!range) return false;
 
   return (
-    range.start >= REGULAR_SHIFT_START &&
-    range.end <= REGULAR_SHIFT_END &&
+    range.start >= timeToMinutes(windowStart) &&
+    range.end <= timeToMinutes(windowEnd) &&
     range.start % SHIFT_STEP_MINUTES === 0 &&
     range.end % SHIFT_STEP_MINUTES === 0
   );
+}
+
+/**
+ * 通常シフトとして申請可能な時間帯か（13:00〜18:00 の範囲内、5 分刻み）
+ */
+export function isValidRegularShiftRange(timeSlot: string): boolean {
+  return isValidRangeWithin(timeSlot, '13:00', '18:00');
 }
 
 /**

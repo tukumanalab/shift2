@@ -1,6 +1,7 @@
 import {
   parseTimeRange,
   isValidRegularShiftRange,
+  isValidRangeWithin,
   rangesOverlap,
   getMaxConcurrentInRange,
 } from '../../utils/timeRange';
@@ -45,6 +46,22 @@ describe('timeRange utils', () => {
     test('不正な形式は無効', () => {
       expect(isValidRegularShiftRange('14:00-13:00')).toBe(false);
       expect(isValidRegularShiftRange('foo')).toBe(false);
+    });
+  });
+
+  describe('isValidRangeWithin', () => {
+    test('指定した時間内で 5 分刻みなら有効', () => {
+      expect(isValidRangeWithin('10:15-11:40', '10:00', '12:00')).toBe(true);
+      expect(isValidRangeWithin('10:00-12:00', '10:00', '12:00')).toBe(true);
+    });
+
+    test('指定した時間からはみ出すと無効', () => {
+      expect(isValidRangeWithin('09:55-11:00', '10:00', '12:00')).toBe(false);
+      expect(isValidRangeWithin('11:00-12:05', '10:00', '12:00')).toBe(false);
+    });
+
+    test('5 分刻みでなければ無効', () => {
+      expect(isValidRangeWithin('10:01-11:00', '10:00', '12:00')).toBe(false);
     });
   });
 

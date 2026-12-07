@@ -1780,76 +1780,6 @@
             max-width: 100%;
         }
 
-        /* 日付詳細モーダル用スタイル */
-        .date-detail-slot {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px;
-            margin-bottom: 8px;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            background: #f9f9f9;
-            transition: background-color 0.2s;
-        }
-
-        .date-detail-slot:hover {
-            background: #f0f0f0;
-        }
-
-        .date-detail-slot-time {
-            font-weight: bold;
-            font-size: 14px;
-            color: #333;
-            min-width: 100px;
-        }
-
-        .date-detail-slot-capacity {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .date-detail-capacity-number {
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-weight: bold;
-            font-size: 14px;
-            min-width: 40px;
-            text-align: center;
-        }
-
-        .date-detail-capacity-number.capacity-zero {
-            background: #ffebee;
-            color: #d32f2f;
-        }
-
-        .date-detail-capacity-number.capacity-low {
-            background: #fff3e0;
-            color: #f57c00;
-        }
-
-        .date-detail-capacity-number.capacity-medium {
-            background: #e3f2fd;
-            color: #1976d2;
-        }
-
-        .date-detail-capacity-number.capacity-high {
-            background: #e8f5e8;
-            color: #388e3c;
-        }
-        
-        .date-detail-capacity-number.capacity-applied {
-            background: #e8f5e9;
-            color: #4CAF50;
-            border: 2px solid #4CAF50;
-        }
-
-        .date-detail-capacity-label {
-            color: #666;
-            font-size: 12px;
-        }
-
         .clickable-date {
             cursor: pointer;
             transition: background-color 0.2s;
@@ -1857,52 +1787,6 @@
 
         .clickable-date:hover {
             background-color: rgba(0, 123, 255, 0.1);
-        }
-
-        /* 日付詳細モーダルで選択可能なスロット */
-        .date-detail-slot.selectable {
-            cursor: pointer;
-            border: 2px solid transparent;
-        }
-
-        .date-detail-slot.selectable:hover {
-            background: #e8f5e9;
-            border-color: #4CAF50;
-        }
-
-        .date-detail-slot.selected {
-            background: #2196f3;
-            border-color: #1976d2;
-            color: white;
-        }
-        
-        .date-detail-slot.selected:hover {
-            background: #1976d2;
-            border-color: #1565c0;
-        }
-        
-        .date-detail-slot.selected .date-detail-slot-time {
-            color: white;
-        }
-        
-        .date-detail-slot.selected .date-detail-capacity-label {
-            color: rgba(255, 255, 255, 0.9);
-        }
-        
-        .date-detail-slot.selected .date-detail-capacity-number {
-            background: rgba(255, 255, 255, 0.3);
-            color: white;
-        }
-
-        .date-detail-slot.disabled {
-            background: #f5f5f5;
-            color: #999;
-            cursor: not-allowed;
-        }
-
-        .date-detail-slot.disabled:hover {
-            background: #f5f5f5;
-            border-color: transparent;
         }
 
         .modal-buttons {
@@ -1951,15 +1835,16 @@
             position: relative;
         }
         
-        /* 通常シフトの時間帯選択（開始・終了） */
-        .regular-range-picker {
+        /* 通常・特別シフトの時間帯選択（開始・終了） */
+        .time-range-picker {
+            margin-bottom: 8px;
             padding: 12px;
             border: 1px solid #ddd;
             border-radius: 8px;
             background: #f9f9f9;
         }
 
-        .regular-range-row {
+        .time-range-row {
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1968,7 +1853,7 @@
             font-size: 14px;
         }
 
-        .regular-range-row select {
+        .time-range-row select {
             padding: 8px 10px;
             font-size: 16px; /* iOS でのズーム防止 */
             border: 1px solid #ccc;
@@ -1976,7 +1861,7 @@
             background: #fff;
         }
 
-        .regular-range-status {
+        .time-range-status {
             margin-top: 10px;
             text-align: center;
             font-size: 14px;
@@ -1984,15 +1869,15 @@
             color: #666;
         }
 
-        .regular-range-status.ok {
+        .time-range-status.ok {
             color: #2e7d32;
         }
 
-        .regular-range-status.error {
+        .time-range-status.error {
             color: #d32f2f;
         }
 
-        .regular-range-info {
+        .time-range-info {
             margin-top: 6px;
             font-size: 12px;
             color: #666;

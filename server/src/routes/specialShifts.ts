@@ -2,6 +2,7 @@ import express from 'express';
 import { SpecialShiftModel } from '../models/SpecialShift';
 import { SpecialShiftApplicationModel } from '../models/SpecialShiftApplication';
 import { CalendarService } from '../services/CalendarService';
+import { isValidRangeWithin, rangesOverlap } from '../utils/timeRange';
 
 const router = express.Router();
 
@@ -229,8 +230,18 @@ router.post('/:uuid/apply', async (req, res) => {
       });
     }
 
-    // 重複申請チェック（同一スロットへの重複申請を防ぐ）
-    const isDuplicate = SpecialShiftApplicationModel.checkDuplicate(user_id, specialShiftUuid, time_slot);
+    // 特別シフトの時間内・5 分刻みかチェック
+    if (!isValidRangeWithin(time_slot, shift.start_time, shift.end_time)) {
+      return res.status(400).json({
+        success: false,
+        error: 'invalid_time_slot',
+        message: `時間帯は ${shift.start_time}〜${shift.end_time} の範囲で、5 分刻みで指定してください。`
+      });
+    }
+
+    // 重複申請チェック（自分の申請済み時間帯と重なる申請を防ぐ。特別シフトは人数制限なし）
+    const isDuplicate = SpecialShiftApplicationModel.getBySpecialShiftUuid(specialShiftUuid)
+      .some(app => app.user_id === user_id && rangesOverlap(app.time_slot, time_slot));
     if (isDuplicate) {
       return res.status(409).json({
         success: false,
