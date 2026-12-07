@@ -1,0 +1,77 @@
+/**
+ * 通常シフトの時間帯（"HH:MM-HH:MM"）を扱うユーティリティ
+ */
+
+/** 通常シフトの受付時間帯と刻み（分） */
+export const REGULAR_SHIFT_START = 13 * 60;
+export const REGULAR_SHIFT_END = 18 * 60;
+export const SHIFT_STEP_MINUTES = 5;
+
+export interface TimeRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * "HH:MM-HH:MM" を分単位の { start, end } に変換する。不正なら null
+ */
+export function parseTimeRange(timeSlot: string): TimeRange | null {
+  const match = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(timeSlot || '');
+  if (!match) return null;
+
+  const [, sh, sm, eh, em] = match.map(Number);
+  if (sm >= 60 || em >= 60) return null;
+
+  const start = sh * 60 + sm;
+  const end = eh * 60 + em;
+  if (start >= end) return null;
+
+  return { start, end };
+}
+
+/**
+ * 通常シフトとして申請可能な時間帯か（13:00〜18:00 の範囲内、5 分刻み）
+ */
+export function isValidRegularShiftRange(timeSlot: string): boolean {
+  const range = parseTimeRange(timeSlot);
+  if (!range) return false;
+
+  return (
+    range.start >= REGULAR_SHIFT_START &&
+    range.end <= REGULAR_SHIFT_END &&
+    range.start % SHIFT_STEP_MINUTES === 0 &&
+    range.end % SHIFT_STEP_MINUTES === 0
+  );
+}
+
+/**
+ * 2 つの時間帯が重なっているか（端で接するだけなら重ならない）
+ */
+export function rangesOverlap(a: string, b: string): boolean {
+  const ra = parseTimeRange(a);
+  const rb = parseTimeRange(b);
+  if (!ra || !rb) return false;
+  return ra.start < rb.end && rb.start < ra.end;
+}
+
+/**
+ * 対象時間帯の中で、既存の時間帯が同時に重なっている最大数を返す
+ */
+export function getMaxConcurrentInRange(existingSlots: string[], target: string): number {
+  const targetRange = parseTimeRange(target);
+  if (!targetRange) return 0;
+
+  const ranges = existingSlots
+    .map(parseTimeRange)
+    .filter((r): r is TimeRange => r !== null && r.start < targetRange.end && targetRange.start < r.end);
+
+  // 人数が変化しうるのは各区間の開始時刻だけなので、そこで数えれば十分
+  const checkpoints = [targetRange.start, ...ranges.map(r => r.start).filter(s => s > targetRange.start)];
+
+  let max = 0;
+  for (const t of checkpoints) {
+    const count = ranges.filter(r => r.start <= t && t < r.end).length;
+    max = Math.max(max, count);
+  }
+  return max;
+}

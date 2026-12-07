@@ -1951,24 +1951,51 @@
             position: relative;
         }
         
-        .toggle-all-btn {
-            padding: 8px 16px;
-            background: #f5f5f5;
+        /* 通常シフトの時間帯選択（開始・終了） */
+        .regular-range-picker {
+            padding: 12px;
             border: 1px solid #ddd;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 13px;
-            transition: all 0.2s;
-            color: #333;
+            border-radius: 8px;
+            background: #f9f9f9;
         }
-        
-        .toggle-all-btn:hover {
-            background: #e8e8e8;
-            border-color: #ccc;
+
+        .regular-range-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 14px;
         }
-        
-        .toggle-all-btn:active {
-            background: #ddd;
+
+        .regular-range-row select {
+            padding: 8px 10px;
+            font-size: 16px; /* iOS でのズーム防止 */
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            background: #fff;
+        }
+
+        .regular-range-status {
+            margin-top: 10px;
+            text-align: center;
+            font-size: 14px;
+            font-weight: bold;
+            color: #666;
+        }
+
+        .regular-range-status.ok {
+            color: #2e7d32;
+        }
+
+        .regular-range-status.error {
+            color: #d32f2f;
+        }
+
+        .regular-range-info {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #666;
         }
         
         .inline-time-slot.selected .inline-time-slot-capacity {
@@ -2899,7 +2926,7 @@
             </div>
             <div class="modal-footer">
                 <div class="modal-buttons">
-                    <button type="button" class="modal-btn submit-btn" onclick="submitDateDetailShiftRequest()">選択した時間枠で申請</button>
+                    <button type="button" class="modal-btn submit-btn" onclick="submitDateDetailShiftRequest()">時間帯を選択してください</button>
                     <button type="button" class="modal-btn cancel-btn" onclick="closeDateDetailModal()">キャンセル</button>
                 </div>
             </div>

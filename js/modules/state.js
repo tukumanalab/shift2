@@ -18,6 +18,7 @@ const AppState = {
     // 日付詳細モーダル関連
     currentDetailDateKey: null,
     selectedTimeSlots: [],
+    selectedRegularRange: null,  // 通常シフトの申請時間帯（"HH:MM-HH:MM"）
 
     // 特別シフト
     specialShifts: [],
@@ -101,6 +102,14 @@ function setSelectedTimeSlots(slots) {
     AppState.selectedTimeSlots = slots;
 }
 
+function getSelectedRegularRange() {
+    return AppState.selectedRegularRange;
+}
+
+function setSelectedRegularRange(range) {
+    AppState.selectedRegularRange = range;
+}
+
 function getSpecialShifts() {
     return AppState.specialShifts;
 }
@@ -137,6 +146,7 @@ function resetState() {
     AppState.currentShiftCounts = {};
     AppState.currentDetailDateKey = null;
     AppState.selectedTimeSlots = [];
+    AppState.selectedRegularRange = null;
     AppState.specialShifts = [];
     AppState.allShiftsData = [];
     window.currentUser = null;
