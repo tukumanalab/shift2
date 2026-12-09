@@ -42,7 +42,7 @@ function initializeTimeSelects() {
     const startTimeSelect = document.getElementById('specialShiftStartTime');
     const endTimeSelect = document.getElementById('specialShiftEndTime');
 
-    // 時間帯を生成（7:00から23:30まで）
+    // 時間帯を生成（7:00から23:30まで、5 分刻み）
     const timeOptions = generateTimeOptions();
 
     // 開始時刻のオプションを設定
@@ -65,16 +65,15 @@ function initializeTimeSelects() {
 }
 
 /**
- * 時刻オプションを生成する関数（00分と30分のみ）
+ * 時刻オプションを生成する関数（07:00〜23:30、5 分刻み）
  * @returns {string[]} 時刻オプションの配列
  */
 function generateTimeOptions() {
     const times = [];
-    for (let hour = 7; hour <= 23; hour++) {
-        times.push(`${String(hour).padStart(2, '0')}:00`);
-        if (hour < 23) { // 23:30まで
-            times.push(`${String(hour).padStart(2, '0')}:30`);
-        }
+    for (let minutes = 7 * 60; minutes <= 23 * 60 + 30; minutes += 5) {
+        const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+        const mm = String(minutes % 60).padStart(2, '0');
+        times.push(`${hh}:${mm}`);
     }
     return times;
 }
@@ -593,5 +592,5 @@ async function handleDeleteSpecialShiftFromList(event) {
 // （ブラウザでは module が未定義のため no-op になる）
 // 方針: docs/refactoring/phase-1-test-foundation.md
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { formatSpecialShiftSchedule };
+    module.exports = { formatSpecialShiftSchedule, generateTimeOptions, updateEndTimeOptions };
 }
