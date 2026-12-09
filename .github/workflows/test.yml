@@ -28,18 +28,6 @@ jobs:
       - name: Run unit tests with coverage
         run: npm run test:coverage
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
-        if: always()
-        # カバレッジ送信の失敗でテスト結果を赤くしない
-        # （fail_ci_if_error: false はアクション自体のクラッシュには効かない）
-        continue-on-error: true
-        with:
-          files: ./coverage/lcov.info
-          flags: unittests
-          name: codecov-umbrella
-          fail_ci_if_error: false
-
   backend-tests:
     name: Backend Tests
     runs-on: ubuntu-latest

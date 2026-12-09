@@ -8,7 +8,7 @@
 
 - `e2e/` の 2 スペックは全テストが `test.skip(!process.env.E2E_TEST_ENABLED, ...)` でスキップされるスケルトン。CI にも組み込まれていない。`playwright.config.ts` の `baseURL`（8080）も実サーバーと不一致（Phase 0 で修正済みの想定）。
 - `jest.config.ts` のカバレッジ閾値はフロント statements 3% / branches 1% / functions 0%。フロントは `collectCoverageFrom: []` で計測対象すら空（Phase 1 で計測開始済みの想定）。
-- `.github/workflows/test.yml` の backend-tests は `|| echo` で失敗を握りつぶしていた（Phase 0 で修正済みの想定）。codecov の目標値も 1% と形骸化。
+- `.github/workflows/test.yml` の backend-tests は `|| echo` で失敗を握りつぶしていた（Phase 0 で修正済みの想定）。
 - E2E がないため、フロントの DOM 操作系（モーダル・タブ切り替え・申請フロー）はリリース前の手動確認に依存している。
 
 ## 作業項目
@@ -39,7 +39,6 @@
 
 - [ ] 現状のカバレッジ実測値を確認し、「実測値 − 数 %」を新しい閾値として設定（落ちたら即 fail する、形骸化しない値にする）
   - 目安: バックエンドは現状 95% 設定を維持、フロントは Phase 1〜3 完了後の実測に基づき 60% 以上を目標
-- [ ] `codecov.yml` の target 1% を実測ベースに引き上げ、`patch` カバレッジ（新規変更行）も設定
 - [ ] 以後、閾値はフェーズ完了ごとに実測へ追随させる運用を CLAUDE.md に明記
 
 ### 5-5. 仕上げ（PR 1 本）

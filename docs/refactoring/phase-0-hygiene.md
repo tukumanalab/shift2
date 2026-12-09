@@ -29,7 +29,7 @@
 
 - [ ] `playwright.config.ts` の `baseURL` をサーバー実ポートに合わせる（`webServer` にも `port` を明示）
 - [ ] `.serena/` を git 追跡から外す（`git rm -r --cached .serena` + `.gitignore` 追加）。チームで Serena を使っていないなら削除
-- [ ] `codecov.yml` / `jest.config.ts` のカバレッジ閾値に「現状値は暫定。Phase 5 で引き上げ」のコメントを付ける（数値変更は Phase 5）
+- [ ] `jest.config.ts` のカバレッジ閾値に「現状値は暫定。Phase 5 で引き上げ」のコメントを付ける（数値変更は Phase 5）
 - [ ] `.github/workflows/test.yml` の backend-tests ステップの `|| echo "Backend tests not yet configured"` を削除（バックエンドテストは既に 154 件存在しており、失敗の握りつぶしは危険）
 
 **受け入れ条件**: CI が green のまま。`git ls-files | grep .serena` が空。
