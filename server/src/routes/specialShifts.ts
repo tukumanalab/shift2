@@ -3,7 +3,7 @@ import { SpecialShiftModel } from '../models/SpecialShift';
 import { SpecialShiftApplicationModel } from '../models/SpecialShiftApplication';
 import { CalendarService } from '../services/CalendarService';
 import db from '../database/db';
-import { isValidRangeWithin, rangesOverlap } from '../utils/timeRange';
+import { isValidRangeWithin, normalizeTimeOfDay, rangesOverlap } from '../utils/timeRange';
 
 const router = express.Router();
 
@@ -102,8 +102,10 @@ router.post('/', (req, res) => {
       });
     }
 
-    // 申請時に 5 分刻みで時間帯を選ぶため、特別シフト自体も HH:MM・5 分刻み・開始 < 終了に限る
-    if (!isValidRangeWithin(`${start_time}-${end_time}`, '00:00', '24:00')) {
+    // 申請時に 5 分刻みで時間帯を選ぶため、特別シフト自体も HH:MM（時は 2 桁）・5 分刻み・開始 < 終了に限る。
+    // 時刻は文字列のまま並べ替え・比較されるため、"9:00" のような 1 桁の時は受け付けない
+    const isHHMM = (time: unknown) => typeof time === 'string' && /^\d{2}:\d{2}$/.test(time);
+    if (!isHHMM(start_time) || !isHHMM(end_time) || !isValidRangeWithin(`${start_time}-${end_time}`, '00:00', '24:00')) {
       return res.status(400).json({
         success: false,
         error: 'invalid_time',
@@ -240,12 +242,14 @@ router.post('/:uuid/apply', async (req, res) => {
       });
     }
 
-    // 特別シフトの時間内・5 分刻みかチェック
-    if (!isValidRangeWithin(time_slot, shift.start_time, shift.end_time)) {
+    // 特別シフトの時間内・5 分刻みかチェック（古いデータの "HH:MM:SS" や日時形式も HH:MM にそろえて比べる）
+    const windowStart = normalizeTimeOfDay(shift.start_time) ?? shift.start_time;
+    const windowEnd = normalizeTimeOfDay(shift.end_time) ?? shift.end_time;
+    if (!isValidRangeWithin(time_slot, windowStart, windowEnd)) {
       return res.status(400).json({
         success: false,
         error: 'invalid_time_slot',
-        message: `時間帯は ${shift.start_time}〜${shift.end_time} の範囲で、5 分刻みで指定してください。`
+        message: `時間帯は ${windowStart}〜${windowEnd} の範囲で、5 分刻みで指定してください。`
       });
     }
 

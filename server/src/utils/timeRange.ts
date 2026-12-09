@@ -36,6 +36,21 @@ function timeToMinutes(time: string): number {
 }
 
 /**
+ * 保存されている時刻を "HH:MM" にそろえる。読めなければ null
+ * 古いデータには "HH:MM:SS" や日時（ISO 形式、"...T10:30:00.000Z"）で入っているものがあり得るため、
+ * 時刻部分（T の後ろ）の先頭 "H:MM" / "HH:MM" を取り出す（勤務記録の calculateSpecialShiftHours と同じ扱い）
+ */
+export function normalizeTimeOfDay(time: string): string | null {
+  const timePart = (time || '').includes('T') ? time.split('T')[1] : time || '';
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(timePart);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 24 || minutes >= 60 || (hours === 24 && minutes > 0)) return null;
+  return `${String(hours).padStart(2, '0')}:${match[2]}`;
+}
+
+/**
  * 時間帯が [windowStart, windowEnd] の範囲内に収まり、5 分刻みになっているか
  */
 export function isValidRangeWithin(timeSlot: string, windowStart: string, windowEnd: string): boolean {

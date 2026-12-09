@@ -2,6 +2,7 @@ import {
   parseTimeRange,
   isValidRegularShiftRange,
   isValidRangeWithin,
+  normalizeTimeOfDay,
   rangesOverlap,
   getMaxConcurrentInRange,
 } from '../../utils/timeRange';
@@ -62,6 +63,24 @@ describe('timeRange utils', () => {
 
     test('5 分刻みでなければ無効', () => {
       expect(isValidRangeWithin('10:01-11:00', '10:00', '12:00')).toBe(false);
+    });
+  });
+
+  describe('normalizeTimeOfDay', () => {
+    test('HH:MM はそのまま、H:MM は 0 埋めする', () => {
+      expect(normalizeTimeOfDay('13:15')).toBe('13:15');
+      expect(normalizeTimeOfDay('9:05')).toBe('09:05');
+    });
+
+    test('秒付き（HH:MM:SS）や日時（ISO 形式）から HH:MM を取り出す', () => {
+      expect(normalizeTimeOfDay('13:00:00')).toBe('13:00');
+      expect(normalizeTimeOfDay('1899-12-30T10:30:00.000Z')).toBe('10:30');
+    });
+
+    test('時刻として読めなければ null', () => {
+      expect(normalizeTimeOfDay('abc')).toBeNull();
+      expect(normalizeTimeOfDay('')).toBeNull();
+      expect(normalizeTimeOfDay('25:00')).toBeNull();
     });
   });
 

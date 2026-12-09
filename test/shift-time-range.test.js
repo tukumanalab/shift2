@@ -232,6 +232,18 @@ describe('createRegularRangePicker / createSpecialRangePicker / updateSubmitButt
     expect(minutesAt(start, '11').slice(-1)[0]).toBe('55');
   });
 
+  test.each([
+    ['秒付き（HH:MM:SS）', '10:00:00', '12:00:00'],
+    ['日時（ISO 形式）', '1899-12-30T10:00:00.000Z', '1899-12-30T12:00:00.000Z'],
+  ])('特別シフト: 時刻が %s で保存されていても 10:00〜12:00 の選択肢になる', (_label, start_time, end_time) => {
+    const picker = createSpecialRangePicker({ ...specialShift, start_time, end_time }, [], 'u1');
+    const start = picker.querySelector('.time-range-start');
+    const end = picker.querySelector('.time-range-end');
+    expect(hours(end)).toEqual(['10', '11', '12']);
+    expect(minutesAt(end, '12')).toEqual(['00']);
+    expect(hours(start)).toEqual(['10', '11']);
+  });
+
   test('特別シフト: 選んだ時間帯が特別シフトごとに選択され、残り枠は表示しない', () => {
     const { start, end, status } = renderSpecial([{ user_id: 'u2', time_slot: '10:00-12:00' }]);
     choose(start, '10:15');

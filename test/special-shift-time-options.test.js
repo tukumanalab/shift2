@@ -2,7 +2,7 @@
  * 管理者が特別シフトを作成するときの開始・終了時刻（時と分を別々に選ぶ、5 分刻み）
  */
 global.createHourMinuteSelect = require('../js/modules/utils.js').createHourMinuteSelect;
-const { generateTimeOptions, initializeTimeSelects } = require('../js/modules/specialShifts.js');
+const { generateTimeOptions, initializeTimeSelects, submitSpecialShift } = require('../js/modules/specialShifts.js');
 
 describe('generateTimeOptions', () => {
   test('07:00〜23:30 を 5 分刻みで返す', () => {
@@ -63,5 +63,36 @@ describe('initializeTimeSelects（特別シフト追加フォーム）', () => {
     choose('Start', '15:00');
 
     expect(document.getElementById('specialShiftEndTime').value).toBe('');
+  });
+});
+
+describe('submitSpecialShift のエラー表示', () => {
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <div id="specialShiftModal">
+        <span id="specialShiftDate" data-date="2026-04-20"></span>
+        <input id="specialShiftName" value="特別A" />
+        <input type="hidden" id="specialShiftStartTime" value="13:00">
+        <input type="hidden" id="specialShiftEndTime" value="15:00">
+        <div id="specialShiftError" style="display:none;"></div>
+        <button class="submit-btn">追加</button><button class="cancel-btn">キャンセル</button>
+      </div>`;
+    global.getCurrentUserData = () => ({ sub: 'admin-1', name: '管理者' });
+    global.alert = jest.fn();
+    global.API = {
+      createSpecialShift: jest.fn().mockResolvedValue({
+        success: false,
+        error: 'invalid_time',
+        message: '開始・終了時刻は HH:MM 形式の 5 分刻みで、開始を終了より前にしてください。',
+      }),
+    };
+  });
+
+  test('サーバーが断ったときは、エラーコードではなく日本語のメッセージを表示する', async () => {
+    await submitSpecialShift();
+
+    const error = document.getElementById('specialShiftError');
+    expect(error.textContent).toContain('HH:MM 形式の 5 分刻み');
+    expect(error.textContent).not.toContain('invalid_time');
   });
 });

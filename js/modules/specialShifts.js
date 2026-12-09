@@ -158,7 +158,8 @@ async function submitSpecialShift() {
             // 特別シフト表示を更新
             refreshAllSpecialShiftsDisplay();
         } else {
-            throw new Error(result.error || '特別シフトの追加に失敗しました');
+            // サーバーの日本語メッセージ（message）を優先し、なければエラーコード（error）を出す
+            throw new Error(result.message || result.error || '特別シフトの追加に失敗しました');
         }
 
     } catch (error) {
@@ -569,5 +570,5 @@ async function handleDeleteSpecialShiftFromList(event) {
 // （ブラウザでは module が未定義のため no-op になる）
 // 方針: docs/refactoring/phase-1-test-foundation.md
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { formatSpecialShiftSchedule, generateTimeOptions, initializeTimeSelects };
+    module.exports = { formatSpecialShiftSchedule, generateTimeOptions, initializeTimeSelects, submitSpecialShift };
 }

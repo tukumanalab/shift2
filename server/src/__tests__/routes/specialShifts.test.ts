@@ -157,6 +157,7 @@ describe('Special Shifts API Routes', () => {
       ['秒付きの時刻', '13:00:00', '15:00:00'],
       ['開始が終了以降', '15:00', '13:00'],
       ['不正な形式', 'abc', '15:00'],
+      ['時が 1 桁', '9:00', '12:00'],
     ])('開始・終了時刻が不正（%s）な場合は400エラー', async (_label, start_time, end_time) => {
       const response = await request(app)
         .post('/api/special-shifts')
@@ -563,6 +564,21 @@ describe('Special Shifts API Routes', () => {
         expect(response.status).toBe(201);
         expect(checkedIn).not.toBeNull();
         expect(createdIn).toBe(checkedIn);
+      });
+
+      test.each([
+        ['秒付き（HH:MM:SS）', '10:00:00', '12:00:00'],
+        ['日時（ISO 形式）', '1899-12-30T10:00:00.000Z', '1899-12-30T12:00:00.000Z'],
+      ])('特別シフトの時刻が %s で保存されていても申請できる', async (_label, start_time, end_time) => {
+        (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue({ ...shift, start_time, end_time });
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
+
+        const ok = await apply('10:15-11:40');
+        expect(ok.status).toBe(201);
+
+        const outside = await apply('11:30-12:30');
+        expect(outside.status).toBe(400);
+        expect(outside.body.message).toContain('10:00〜12:00');
       });
 
       test('他のユーザーの申請と重なっても申請できる（特別シフトは人数制限なし）', async () => {

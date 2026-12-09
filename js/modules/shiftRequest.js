@@ -379,8 +379,8 @@ function createRegularRangePicker(shiftsForDate, userId, capacity) {
  */
 function createSpecialRangePicker(specialShift, applications, userId) {
     return createTimeRangePicker({
-        windowStart: specialShift.start_time,
-        windowEnd: specialShift.end_time,
+        windowStart: normalizeTimeOfDay(specialShift.start_time),
+        windowEnd: normalizeTimeOfDay(specialShift.end_time),
         shifts: applications,
         userId,
         capacity: null,
@@ -726,6 +726,18 @@ function displayShiftsOnRequestCalendar(allShifts, allSpecialApps) {
  * @param {string} time - HH:MM形式の時刻
  * @returns {number} 分数（不正な入力の場合はNaN）
  */
+/**
+ * 保存されている時刻を "HH:MM" にそろえる（古いデータの "HH:MM:SS" や日時形式 "...T10:30:00.000Z" にも対応）
+ * サーバー側の normalizeTimeOfDay（server/src/utils/timeRange.ts）と同じ扱い。読めなければそのまま返す
+ * @param {string} time
+ * @returns {string}
+ */
+function normalizeTimeOfDay(time) {
+    const timePart = typeof time === 'string' && time.includes('T') ? time.split('T')[1] : (time || '');
+    const match = /^(\d{1,2}):(\d{2})/.exec(timePart);
+    return match ? `${match[1].padStart(2, '0')}:${match[2]}` : time;
+}
+
 function timeToMinutes(time) {
     const [h, m] = time.split(':').map(Number);
     if (isNaN(h) || isNaN(m)) return NaN;

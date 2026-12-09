@@ -259,9 +259,6 @@ function getCurrentUserData() {
     return null;
 }
 
-// テストから実コードを検証できるようにするエクスポートガード
-// （ブラウザでは module が未定義のため no-op になる）
-// 方針: docs/refactoring/phase-1-test-foundation.md
 /**
  * 時と分を別々のセレクトで選ぶ時刻入力を作る
  * 長い時刻リストから探さずに済むよう、「時」を選ぶとその時に選べる「分」だけを出す
@@ -339,6 +336,9 @@ function createHourMinuteSelect({ times, label, className, onChange }) {
     return root;
 }
 
+// テストから実コードを検証できるようにするエクスポートガード
+// （ブラウザでは module が未定義のため no-op になる）
+// 方針: docs/refactoring/phase-1-test-foundation.md
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { getDisplayName, getShiftDisplayName, mergeConsecutiveTimeSlots, createHourMinuteSelect };
 }
