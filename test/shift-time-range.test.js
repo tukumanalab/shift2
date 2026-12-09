@@ -210,6 +210,30 @@ describe('createRegularRangePicker / createSpecialRangePicker / updateSubmitButt
     expect(picker.textContent).toContain('16:00-16:30');
   });
 
+  test('満員の時間帯は目立つ枠で、時間帯ごとのラベルにして時刻の選択欄より上に表示する', () => {
+    const shifts = [
+      { user_id: 'u2', time_slot: '14:30-15:00' },
+      { user_id: 'u3', time_slot: '14:30-15:30' },
+      { user_id: 'u2', time_slot: '16:00-17:00' },
+      { user_id: 'u3', time_slot: '16:00-16:30' },
+    ];
+    const { picker } = render(shifts);
+
+    const full = picker.querySelector('.time-range-full');
+    expect(full).not.toBeNull();
+    expect(full.textContent).toContain('満員');
+    const chips = Array.from(full.querySelectorAll('.time-range-full-chip')).map(c => c.textContent);
+    expect(chips).toEqual(['14:30-15:00', '16:00-16:30']);
+    // 選ぶ前に目に入るよう、時刻の選択欄より前に置く
+    const row = picker.querySelector('.time-range-row');
+    expect(full.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('満員の時間帯がなければ満員の枠は表示しない', () => {
+    const { picker } = render([{ user_id: 'u2', time_slot: '14:00-15:00' }]);
+    expect(picker.querySelector('.time-range-full')).toBeNull();
+  });
+
   const specialShift = { uuid: 'ss-1', date: '2026-12-14', start_time: '10:00', end_time: '12:00' };
   const renderSpecial = (applications) => {
     const picker = createSpecialRangePicker(specialShift, applications, 'u1');
@@ -252,6 +276,8 @@ describe('createRegularRangePicker / createSpecialRangePicker / updateSubmitButt
     expect(selectedSpecial).toEqual({ 'ss-1': '10:15-11:40' });
     expect(status.textContent).toContain('10:15〜11:40');
     expect(status.textContent).not.toContain('残り枠');
+    // 特別シフトは人数制限がないので満員の枠は出さない
+    expect(document.querySelector('.time-range-full')).toBeNull();
     expect(document.querySelector('.submit-btn').disabled).toBe(false);
   });
 

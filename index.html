@@ -1913,6 +1913,41 @@
             font-size: 13px;
         }
 
+        /* 満員の時間帯（時刻の選択欄の上に目立つように表示） */
+        .time-range-full {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 10px;
+            padding: 8px 10px;
+            background: #fdecea;
+            border: 1px solid #f5c2c0;
+            border-left: 4px solid #d32f2f;
+            border-radius: 6px;
+        }
+
+        .time-range-full-label {
+            font-size: 13px;
+            font-weight: bold;
+            color: #c62828;
+        }
+
+        .time-range-full-label::before {
+            content: '⚠ ';
+        }
+
+        .time-range-full-chip {
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: #d32f2f;
+            color: #fff;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
         .time-range-info {
             margin-top: 6px;
             font-size: 12px;
