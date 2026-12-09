@@ -238,19 +238,13 @@ async function openDateDetailModal(dateKey) {
             container.appendChild(sectionHeading);
         }
 
-        // その日の全員の通常シフトを取得（重複・残り枠の判定に使う）
-        let shiftsForDate = [];
-        try {
-            const result = await API.getShiftsByDate(dateKey);
-            if (result.success && result.data) {
-                shiftsForDate = result.data;
-            }
-        } catch (error) {
-            console.error('シフト情報の取得エラー:', error);
-        }
-
+        // その日の全員の通常シフトを取得（重複・残り枠の判定に使う）。
+        // 取得できないまま空として扱うと満員の時間帯も空いて見えるため、選択 UI は出さない
+        const shiftsForDate = await fetchListOrNull(() => API.getShiftsByDate(dateKey), 'シフト情報の取得エラー:');
         container.appendChild(
-            createRegularRangePicker(shiftsForDate, currentUser ? currentUser.sub : null, maxCapacityForDate)
+            shiftsForDate
+                ? createRegularRangePicker(shiftsForDate, currentUser ? currentUser.sub : null, maxCapacityForDate)
+                : createLoadErrorMessage('通常シフト')
         );
     }
 
@@ -788,9 +782,11 @@ function getSpecialShiftsForDate(dateKey) {
 async function openSpecialShiftApplicationModal(dateKey, currentUser, container, modal, title) {
     const specialShifts = getSpecialShiftsForDate(dateKey);
 
-    // 各特別シフトへの申請（全員分）を並行取得
-    const applicationsResults = await Promise.all(
-        specialShifts.map(shift => API.getSpecialShiftApplications(shift.uuid))
+    // 各特別シフトへの申請（全員分）を並行取得。取得できなかった特別シフトは null
+    const applicationsList = await Promise.all(
+        specialShifts.map(shift =>
+            fetchListOrNull(() => API.getSpecialShiftApplications(shift.uuid), '特別シフト申請の取得エラー:')
+        )
     );
 
     const heading = document.createElement('div');
@@ -800,8 +796,7 @@ async function openSpecialShiftApplicationModal(dateKey, currentUser, container,
     container.appendChild(heading);
 
     specialShifts.forEach((shift, index) => {
-        const result = applicationsResults[index];
-        const applications = (result && result.success) ? result.data : [];
+        const applications = applicationsList[index];
 
         // 特別シフト名を表示
         if (shift.name) {
@@ -812,9 +807,40 @@ async function openSpecialShiftApplicationModal(dateKey, currentUser, container,
         }
 
         container.appendChild(
-            createSpecialRangePicker(shift, applications, currentUser ? currentUser.sub : null)
+            applications
+                ? createSpecialRangePicker(shift, applications, currentUser ? currentUser.sub : null)
+                : createLoadErrorMessage(shift.name || '特別シフト')
         );
     });
+}
+
+/**
+ * 一覧を返す API を呼び、成功すれば data（配列）を、失敗（通信エラー・success: false）なら null を返す
+ * @param {function(): Promise<{success: boolean, data?: Array}>} request
+ * @param {string} errorLabel - 失敗時のログの見出し
+ * @returns {Promise<Array|null>}
+ */
+async function fetchListOrNull(request, errorLabel) {
+    try {
+        const result = await request();
+        if (result && result.success) return result.data || [];
+        console.error(errorLabel, result && result.error);
+    } catch (error) {
+        console.error(errorLabel, error);
+    }
+    return null;
+}
+
+/**
+ * 申請状況を読み込めなかったときに、時間帯選択の代わりに表示するメッセージ
+ * @param {string} label - 対象（"通常シフト" や特別シフト名）
+ * @returns {HTMLElement}
+ */
+function createLoadErrorMessage(label) {
+    const message = document.createElement('div');
+    message.className = 'time-range-load-error';
+    message.textContent = `${label}の申請状況を読み込めませんでした。時間をおいて開き直してください。`;
+    return message;
 }
 
 // ---- 開始・終了時刻（5 分刻み）で申請するための共通処理 ----

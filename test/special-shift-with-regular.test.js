@@ -148,6 +148,39 @@ describe('openDateDetailModal の DOM 出力', () => {
     expect(mockSubmitBtn.style.display).not.toBe('none');
   });
 
+  test('その日のシフトが取得できない（通信エラー）と、通常シフトの時間帯選択は出さずにエラーを表示する', async () => {
+    setup({ maxCapacity: 3 });
+    API.getShiftsByDate.mockRejectedValue(new Error('network'));
+
+    await openDateDetailModal('2026-04-17');
+
+    expect(pickers().length).toBe(0);
+    expect(mockContainer.querySelector('.time-range-load-error').textContent).toContain('読み込めませんでした');
+    expect(mockModal.style.display).toBe('flex');
+  });
+
+  test('その日のシフトの取得が success: false でも、時間帯選択は出さずにエラーを表示する', async () => {
+    setup({ maxCapacity: 3 });
+    API.getShiftsByDate.mockResolvedValue({ success: false, error: 'サーバーエラー' });
+
+    await openDateDetailModal('2026-04-17');
+
+    expect(pickers().length).toBe(0);
+    expect(mockContainer.querySelector('.time-range-load-error')).not.toBeNull();
+  });
+
+  test('特別シフトの申請一覧が取得できないと、その特別シフトだけエラーを表示し、通常シフトは選べる', async () => {
+    setup({ maxCapacity: 3, specialShifts: [specialShift('2026-04-17')] });
+    API.getSpecialShiftApplications.mockRejectedValue(new Error('network'));
+
+    await openDateDetailModal('2026-04-17');
+
+    expect(pickers().length).toBe(1);
+    expect(startOptions(pickers()[0])[0]).toBe('13:00');
+    expect(mockContainer.querySelectorAll('.time-range-load-error').length).toBe(1);
+    expect(mockModal.style.display).toBe('flex');
+  });
+
   test('capacity=0 かつ特別シフトなし: モーダルが開かない', async () => {
     setup({ maxCapacity: 0 });
 
