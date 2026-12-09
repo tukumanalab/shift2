@@ -2,6 +2,8 @@ import express from 'express';
 import { SpecialShiftModel } from '../models/SpecialShift';
 import { SpecialShiftApplicationModel } from '../models/SpecialShiftApplication';
 import { CalendarService } from '../services/CalendarService';
+import db from '../database/db';
+import { isValidRangeWithin, normalizeTimeOfDay, rangesOverlap } from '../utils/timeRange';
 
 const router = express.Router();
 
@@ -97,6 +99,17 @@ router.post('/', (req, res) => {
       return res.status(400).json({
         success: false,
         error: '必須フィールドが不足しています'
+      });
+    }
+
+    // 申請時に 5 分刻みで時間帯を選ぶため、特別シフト自体も HH:MM（時は 2 桁）・5 分刻み・開始 < 終了に限る。
+    // 時刻は文字列のまま並べ替え・比較されるため、"9:00" のような 1 桁の時は受け付けない
+    const isHHMM = (time: unknown) => typeof time === 'string' && /^\d{2}:\d{2}$/.test(time);
+    if (!isHHMM(start_time) || !isHHMM(end_time) || !isValidRangeWithin(`${start_time}-${end_time}`, '00:00', '24:00')) {
+      return res.status(400).json({
+        success: false,
+        error: 'invalid_time',
+        message: '開始・終了時刻は HH:MM 形式の 5 分刻みで、開始を終了より前にしてください。'
       });
     }
 
@@ -229,23 +242,42 @@ router.post('/:uuid/apply', async (req, res) => {
       });
     }
 
-    // 重複申請チェック（同一スロットへの重複申請を防ぐ）
-    const isDuplicate = SpecialShiftApplicationModel.checkDuplicate(user_id, specialShiftUuid, time_slot);
-    if (isDuplicate) {
+    // 特別シフトの時間内・5 分刻みかチェック（古いデータの "HH:MM:SS" や日時形式も HH:MM にそろえて比べる）
+    const windowStart = normalizeTimeOfDay(shift.start_time) ?? shift.start_time;
+    const windowEnd = normalizeTimeOfDay(shift.end_time) ?? shift.end_time;
+    if (!isValidRangeWithin(time_slot, windowStart, windowEnd)) {
+      return res.status(400).json({
+        success: false,
+        error: 'invalid_time_slot',
+        message: `時間帯は ${windowStart}〜${windowEnd} の範囲で、5 分刻みで指定してください。`
+      });
+    }
+
+    // 重複チェック（自分の申請済み時間帯との重なり。特別シフトは人数制限なし）と作成を
+    // ひとつの IMMEDIATE トランザクションで行い、同時に届いた申請の二重登録を防ぐ
+    const outcome = db.transaction(() => {
+      const isDuplicate = SpecialShiftApplicationModel.getBySpecialShiftUuid(specialShiftUuid)
+        .some(app => app.user_id === user_id && rangesOverlap(app.time_slot, time_slot));
+      if (isDuplicate) return { duplicate: true as const };
+      return {
+        duplicate: false as const,
+        application: SpecialShiftApplicationModel.create({
+          special_shift_uuid: specialShiftUuid,
+          user_id,
+          user_name,
+          time_slot
+        })
+      };
+    }).immediate();
+
+    if (outcome.duplicate) {
       return res.status(409).json({
         success: false,
         error: 'duplicate'
       });
     }
 
-    // 申請を作成
-    const application = SpecialShiftApplicationModel.create({
-      special_shift_uuid: specialShiftUuid,
-      user_id,
-      user_name,
-      time_slot
-    });
-
+    const { application } = outcome;
     if (!application) {
       return res.status(500).json({
         success: false,

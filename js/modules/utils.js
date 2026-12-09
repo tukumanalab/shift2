@@ -259,9 +259,86 @@ function getCurrentUserData() {
     return null;
 }
 
+/**
+ * 時と分を別々のセレクトで選ぶ時刻入力を作る
+ * 長い時刻リストから探さずに済むよう、「時」を選ぶとその時に選べる「分」だけを出す
+ * @param {Object} options
+ * @param {string[]} options.times - 選べる時刻 "HH:MM"（昇順）
+ * @param {string} options.label - 読み上げ用のラベル（例: "開始時刻"）
+ * @param {string} [options.className] - ルート要素に付けるクラス
+ * @param {function(string): void} [options.onChange] - 選択中の時刻 "HH:MM"（未選択なら ''）を受け取る
+ * @returns {HTMLElement} ルート要素。getValue() / setTimes(times) を持つ
+ */
+function createHourMinuteSelect({ times, label, className, onChange }) {
+    const root = document.createElement('span');
+    root.className = className ? `hour-minute-select ${className}` : 'hour-minute-select';
+
+    const hourSelect = document.createElement('select');
+    hourSelect.className = 'hm-hour';
+    hourSelect.setAttribute('aria-label', `${label}（時）`);
+    const minuteSelect = document.createElement('select');
+    minuteSelect.className = 'hm-minute';
+    minuteSelect.setAttribute('aria-label', `${label}（分）`);
+    const separator = document.createElement('span');
+    separator.className = 'hm-separator';
+    separator.textContent = ':';
+    root.append(hourSelect, separator, minuteSelect);
+
+    let availableTimes = [];
+    let value = '';
+
+    const fillSelect = (select, placeholder, options) => {
+        select.innerHTML = '';
+        select.appendChild(new Option(placeholder, ''));
+        options.forEach(o => select.appendChild(new Option(o, o)));
+    };
+    const minutesFor = (hour) => availableTimes.filter(t => t.slice(0, 2) === hour).map(t => t.slice(3));
+
+    // 時に合わせて分の選択肢を作り直す。同じ分が選べればそのまま、なければ最初の分を選ぶ
+    const renderMinutes = (preferredMinute) => {
+        const hour = hourSelect.value;
+        const minutes = hour ? minutesFor(hour) : [];
+        fillSelect(minuteSelect, '--', minutes);
+        minuteSelect.disabled = minutes.length === 0;
+        if (minutes.length > 0) {
+            minuteSelect.value = minutes.includes(preferredMinute) ? preferredMinute : minutes[0];
+        }
+        value = hour && minutes.length > 0 ? `${hour}:${minuteSelect.value}` : '';
+    };
+
+    const notify = () => {
+        if (onChange) onChange(value);
+    };
+
+    hourSelect.addEventListener('change', () => {
+        renderMinutes(minuteSelect.value);
+        notify();
+    });
+    minuteSelect.addEventListener('change', () => {
+        value = hourSelect.value && minuteSelect.value ? `${hourSelect.value}:${minuteSelect.value}` : '';
+        notify();
+    });
+
+    root.getValue = () => value;
+
+    // 選べる時刻を差し替える（通知はしない）。選択中の時刻が選べなくなれば未選択に戻す
+    root.setTimes = (newTimes) => {
+        availableTimes = newTimes.slice();
+        const current = availableTimes.includes(value) ? value : '';
+        const hours = [...new Set(availableTimes.map(t => t.slice(0, 2)))];
+        fillSelect(hourSelect, '--', hours);
+        hourSelect.disabled = hours.length === 0;
+        hourSelect.value = current ? current.slice(0, 2) : '';
+        renderMinutes(current ? current.slice(3) : '');
+    };
+
+    root.setTimes(times);
+    return root;
+}
+
 // テストから実コードを検証できるようにするエクスポートガード
 // （ブラウザでは module が未定義のため no-op になる）
 // 方針: docs/refactoring/phase-1-test-foundation.md
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getDisplayName, getShiftDisplayName, mergeConsecutiveTimeSlots };
+    module.exports = { getDisplayName, getShiftDisplayName, mergeConsecutiveTimeSlots, createHourMinuteSelect };
 }

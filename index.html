@@ -1780,76 +1780,6 @@
             max-width: 100%;
         }
 
-        /* 日付詳細モーダル用スタイル */
-        .date-detail-slot {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px;
-            margin-bottom: 8px;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            background: #f9f9f9;
-            transition: background-color 0.2s;
-        }
-
-        .date-detail-slot:hover {
-            background: #f0f0f0;
-        }
-
-        .date-detail-slot-time {
-            font-weight: bold;
-            font-size: 14px;
-            color: #333;
-            min-width: 100px;
-        }
-
-        .date-detail-slot-capacity {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .date-detail-capacity-number {
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-weight: bold;
-            font-size: 14px;
-            min-width: 40px;
-            text-align: center;
-        }
-
-        .date-detail-capacity-number.capacity-zero {
-            background: #ffebee;
-            color: #d32f2f;
-        }
-
-        .date-detail-capacity-number.capacity-low {
-            background: #fff3e0;
-            color: #f57c00;
-        }
-
-        .date-detail-capacity-number.capacity-medium {
-            background: #e3f2fd;
-            color: #1976d2;
-        }
-
-        .date-detail-capacity-number.capacity-high {
-            background: #e8f5e8;
-            color: #388e3c;
-        }
-        
-        .date-detail-capacity-number.capacity-applied {
-            background: #e8f5e9;
-            color: #4CAF50;
-            border: 2px solid #4CAF50;
-        }
-
-        .date-detail-capacity-label {
-            color: #666;
-            font-size: 12px;
-        }
-
         .clickable-date {
             cursor: pointer;
             transition: background-color 0.2s;
@@ -1857,52 +1787,6 @@
 
         .clickable-date:hover {
             background-color: rgba(0, 123, 255, 0.1);
-        }
-
-        /* 日付詳細モーダルで選択可能なスロット */
-        .date-detail-slot.selectable {
-            cursor: pointer;
-            border: 2px solid transparent;
-        }
-
-        .date-detail-slot.selectable:hover {
-            background: #e8f5e9;
-            border-color: #4CAF50;
-        }
-
-        .date-detail-slot.selected {
-            background: #2196f3;
-            border-color: #1976d2;
-            color: white;
-        }
-        
-        .date-detail-slot.selected:hover {
-            background: #1976d2;
-            border-color: #1565c0;
-        }
-        
-        .date-detail-slot.selected .date-detail-slot-time {
-            color: white;
-        }
-        
-        .date-detail-slot.selected .date-detail-capacity-label {
-            color: rgba(255, 255, 255, 0.9);
-        }
-        
-        .date-detail-slot.selected .date-detail-capacity-number {
-            background: rgba(255, 255, 255, 0.3);
-            color: white;
-        }
-
-        .date-detail-slot.disabled {
-            background: #f5f5f5;
-            color: #999;
-            cursor: not-allowed;
-        }
-
-        .date-detail-slot.disabled:hover {
-            background: #f5f5f5;
-            border-color: transparent;
         }
 
         .modal-buttons {
@@ -1951,24 +1835,88 @@
             position: relative;
         }
         
-        .toggle-all-btn {
-            padding: 8px 16px;
-            background: #f5f5f5;
+        /* 通常・特別シフトの時間帯選択（開始・終了） */
+        .time-range-picker {
+            margin-bottom: 8px;
+            padding: 12px;
             border: 1px solid #ddd;
-            border-radius: 4px;
-            cursor: pointer;
+            border-radius: 8px;
+            background: #f9f9f9;
+        }
+
+        .time-range-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 14px;
+        }
+
+        .time-range-row select {
+            padding: 8px 10px;
+            font-size: 16px; /* iOS でのズーム防止 */
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            background: #fff;
+        }
+
+        /* 時と分を別々に選ぶ時刻入力（申請画面・特別シフト追加フォーム共通） */
+        .hour-minute-select {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .hour-minute-select .hm-separator {
+            font-weight: bold;
+        }
+
+        .hour-minute-select select:disabled {
+            background: #f5f5f5;
+            color: #aaa;
+        }
+
+        .form-group .hour-minute-select {
+            display: flex;
+        }
+
+        .form-group .hour-minute-select select {
+            flex: 1;
+            width: auto;
+            font-size: 16px; /* iOS でのズーム防止 */
+        }
+
+        .time-range-status {
+            margin-top: 10px;
+            text-align: center;
+            font-size: 14px;
+            font-weight: bold;
+            color: #666;
+        }
+
+        .time-range-status.ok {
+            color: #2e7d32;
+        }
+
+        .time-range-status.error {
+            color: #d32f2f;
+        }
+
+        .time-range-load-error {
+            margin-bottom: 8px;
+            padding: 10px 12px;
+            border: 1px solid #f5c2c7;
+            border-radius: 6px;
+            background: #fdf2f2;
+            color: #d32f2f;
             font-size: 13px;
-            transition: all 0.2s;
-            color: #333;
         }
-        
-        .toggle-all-btn:hover {
-            background: #e8e8e8;
-            border-color: #ccc;
-        }
-        
-        .toggle-all-btn:active {
-            background: #ddd;
+
+        .time-range-info {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #666;
         }
         
         .inline-time-slot.selected .inline-time-slot-capacity {
@@ -2899,7 +2847,7 @@
             </div>
             <div class="modal-footer">
                 <div class="modal-buttons">
-                    <button type="button" class="modal-btn submit-btn" onclick="submitDateDetailShiftRequest()">選択した時間枠で申請</button>
+                    <button type="button" class="modal-btn submit-btn" onclick="submitDateDetailShiftRequest()">時間帯を選択してください</button>
                     <button type="button" class="modal-btn cancel-btn" onclick="closeDateDetailModal()">キャンセル</button>
                 </div>
             </div>
@@ -2944,16 +2892,14 @@
                         <input type="text" id="specialShiftName" name="name" placeholder="例：夏期特別シフト" required style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:14px;">
                     </div>
                     <div class="form-group">
-                        <label for="specialShiftStartTime">開始時刻:</label>
-                        <select id="specialShiftStartTime" name="startTime" required>
-                            <option value="">選択してください</option>
-                        </select>
+                        <label>開始時刻:</label>
+                        <input type="hidden" id="specialShiftStartTime" name="startTime">
+                        <div id="specialShiftStartTimeInput"></div>
                     </div>
                     <div class="form-group">
-                        <label for="specialShiftEndTime">終了時刻:</label>
-                        <select id="specialShiftEndTime" name="endTime" required>
-                            <option value="">選択してください</option>
-                        </select>
+                        <label>終了時刻:</label>
+                        <input type="hidden" id="specialShiftEndTime" name="endTime">
+                        <div id="specialShiftEndTimeInput"></div>
                     </div>
                     <div id="specialShiftError" class="error-message" style="display: none;"></div>
                 </form>

@@ -3,6 +3,7 @@ import { ShiftModel } from '../models/Shift';
 import { CapacitySettingModel } from '../models/CapacitySetting';
 import { CalendarService } from '../services/CalendarService';
 import db from '../database/db';
+import { isValidRegularShiftRange, rangesOverlap, getMaxConcurrentInRange } from '../utils/timeRange';
 
 const router = express.Router();
 
@@ -31,6 +32,43 @@ function getCapacityForDate(date: string): number {
   }
   const dayOfWeek = new Date(date).getDay();
   return getDefaultCapacity(dayOfWeek);
+}
+
+interface ClassifiedSlots {
+  capacity: number;
+  available: string[];
+  duplicates: string[];
+  capacityExceeded: string[];
+}
+
+/**
+ * 申請された時間帯を「作成可能 / 自分の既存シフトと重複 / 人数超過」に振り分ける
+ * - 重複: 同じユーザーの既存シフト（または同じ申請内の先行時間帯）と時間が重なる
+ * - 人数超過: 時間帯のどこか一時点でも、同時に入っている人数が容量に達している
+ */
+function classifyRequestedSlots(userId: string, date: string, timeSlots: string[]): ClassifiedSlots {
+  const capacity = getCapacityForDate(date);
+  const existing = ShiftModel.getByDate(date);
+  const occupiedSlots = existing.map(s => s.time_slot);
+  const mySlots = existing.filter(s => s.user_id === userId).map(s => s.time_slot);
+
+  const available: string[] = [];
+  const duplicates: string[] = [];
+  const capacityExceeded: string[] = [];
+
+  for (const slot of timeSlots) {
+    if (mySlots.some(mine => rangesOverlap(mine, slot))) {
+      duplicates.push(slot);
+    } else if (getMaxConcurrentInRange(occupiedSlots, slot) >= capacity) {
+      capacityExceeded.push(slot);
+    } else {
+      available.push(slot);
+      mySlots.push(slot);
+      occupiedSlots.push(slot);
+    }
+  }
+
+  return { capacity, available, duplicates, capacityExceeded };
 }
 
 /**
@@ -209,33 +247,39 @@ router.post('/', async (req, res) => {
       });
     }
 
-    // 重複チェック
-    if (ShiftModel.checkDuplicate(user_id, date, time_slot)) {
+    if (!isValidRegularShiftRange(time_slot)) {
+      return res.status(400).json({
+        success: false,
+        error: 'invalid_time_slot',
+        message: '時間帯は 13:00〜18:00 の範囲で、5 分刻みで指定してください。'
+      });
+    }
+
+    // 重なり・人数のチェックと作成をひとつの IMMEDIATE トランザクションで行い、
+    // 同時に届いた申請がどちらもチェックを通って保存されるのを防ぐ
+    const { capacity, duplicates, capacityExceeded, shift } = db.transaction(() => {
+      const classified = classifyRequestedSlots(user_id, date, [time_slot]);
+      const created = classified.available.length > 0
+        ? ShiftModel.create({ user_id, user_name, date, time_slot })
+        : null;
+      return { ...classified, shift: created };
+    }).immediate();
+
+    if (duplicates.length > 0) {
       return res.status(409).json({
         success: false,
         error: 'duplicate',
-        message: `${date}の${time_slot}は既に申請済みです。`
+        message: `${date}の${time_slot}は既に申請済みの時間帯と重なっています。`
       });
     }
 
-    // 人数制限チェック
-    const capacity = getCapacityForDate(date);
-    const currentCounts = ShiftModel.getShiftCountsByDate(date);
-    const currentCount = currentCounts[time_slot] || 0;
-    if (currentCount >= capacity) {
+    if (capacityExceeded.length > 0) {
       return res.status(409).json({
         success: false,
         error: 'capacity_exceeded',
-        message: `${date}の${time_slot}は人数制限（${capacity}人）に達しています。`
+        message: `${date}の${time_slot}は人数制限（${capacity}人）に達している時間があります。`
       });
     }
-
-    const shift = ShiftModel.create({
-      user_id,
-      user_name,
-      date,
-      time_slot
-    });
 
     if (!shift) {
       return res.status(500).json({
@@ -291,29 +335,30 @@ router.post('/multiple', async (req, res) => {
       });
     }
 
-    // 重複チェック
-    const duplicates = ShiftModel.checkMultipleDuplicates(user_id, date, time_slots);
-    const nonDuplicateSlots = time_slots.filter(slot => !duplicates[slot]);
-    const duplicateSlots = time_slots.filter(slot => duplicates[slot]);
+    const invalidSlots = time_slots.filter((slot: string) => !isValidRegularShiftRange(slot));
+    if (invalidSlots.length > 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'invalid_time_slot',
+        invalid: invalidSlots,
+        message: '時間帯は 13:00〜18:00 の範囲で、5 分刻みで指定してください。'
+      });
+    }
 
-    // 人数制限チェック
-    const capacity = getCapacityForDate(date);
-    const currentCounts = ShiftModel.getShiftCountsByDate(date);
-    const capacityExceededSlots = nonDuplicateSlots.filter(slot => {
-      const currentCount = currentCounts[slot] || 0;
-      return currentCount >= capacity;
-    });
-    const availableSlots = nonDuplicateSlots.filter(slot => !capacityExceededSlots.includes(slot));
-
-    // 人数制限内の時間枠のみを作成
-    const shifts = availableSlots.map(time_slot => ({
-      user_id,
-      user_name,
-      date,
-      time_slot
-    }));
-
-    const result = ShiftModel.bulkCreate(shifts);
+    // 重なり・人数のチェックと作成をひとつの IMMEDIATE トランザクションで行う（同時申請対策）
+    const {
+      available: availableSlots,
+      duplicates: duplicateSlots,
+      capacityExceeded: capacityExceededSlots,
+      result
+    } = db.transaction(() => {
+      const classified = classifyRequestedSlots(user_id, date, time_slots);
+      // 人数制限内の時間枠のみを作成
+      const created = ShiftModel.bulkCreate(
+        classified.available.map(time_slot => ({ user_id, user_name, date, time_slot }))
+      );
+      return { ...classified, result: created };
+    }).immediate();
 
     // カレンダーに同期（同期的に実行）
     // 作成されたシフトの(user_id, date)の組み合わせを収集

@@ -14,8 +14,23 @@ jest.mock('uuid', () => ({
 jest.mock('../../models/SpecialShift');
 jest.mock('../../models/SpecialShiftApplication');
 jest.mock('../../services/CalendarService');
+// db.transaction のモック: 実行中のトランザクション ID を mockTx.current に記録する
+const mockTx = { current: null as number | null, seq: 0 };
 jest.mock('../../database/db', () => ({
+  __esModule: true,
   default: {
+    transaction: jest.fn((fn: (...args: any[]) => any) => {
+      const run = (...args: any[]) => {
+        const prev = mockTx.current;
+        mockTx.current = ++mockTx.seq;
+        try {
+          return fn(...args);
+        } finally {
+          mockTx.current = prev;
+        }
+      };
+      return Object.assign(run, { immediate: run, deferred: run, exclusive: run });
+    }),
     prepare: jest.fn().mockReturnValue({
       all: jest.fn().mockReturnValue([]),
       run: jest.fn(),
@@ -134,6 +149,23 @@ describe('Special Shifts API Routes', () => {
 
       expect(response.status).toBe(400);
       expect(response.body.success).toBe(false);
+    });
+
+    test.each([
+      ['5分刻みでない開始時刻', '13:07', '15:00'],
+      ['5分刻みでない終了時刻', '13:00', '15:02'],
+      ['秒付きの時刻', '13:00:00', '15:00:00'],
+      ['開始が終了以降', '15:00', '13:00'],
+      ['不正な形式', 'abc', '15:00'],
+      ['時が 1 桁', '9:00', '12:00'],
+    ])('開始・終了時刻が不正（%s）な場合は400エラー', async (_label, start_time, end_time) => {
+      const response = await request(app)
+        .post('/api/special-shifts')
+        .send({ date: '2026-04-20', name: '特別A', start_time, end_time, user_id: 'admin-1', user_name: '管理者' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('invalid_time');
+      expect(SpecialShiftModel.create).not.toHaveBeenCalled();
     });
 
     test('必須フィールドが不足している場合は400エラー', async () => {
@@ -284,7 +316,7 @@ describe('Special Shifts API Routes', () => {
       };
 
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(false);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
       (SpecialShiftApplicationModel.create as jest.Mock).mockReturnValue(mockApp);
 
       const response = await request(app)
@@ -294,7 +326,6 @@ describe('Special Shifts API Routes', () => {
       expect(response.status).toBe(201);
       expect(response.body.success).toBe(true);
       expect(response.body.data).toEqual(mockApp);
-      expect(SpecialShiftApplicationModel.checkDuplicate).toHaveBeenCalledWith('user-1', 'shift-1', '10:00-10:30');
       expect(SpecialShiftApplicationModel.create).toHaveBeenCalledWith({
         special_shift_uuid: 'shift-1',
         user_id: 'user-1',
@@ -316,9 +347,11 @@ describe('Special Shifts API Routes', () => {
     });
 
     test('同じtime_slotへの重複申請は409エラー', async () => {
-      const mockShift = { uuid: 'shift-1' };
+      const mockShift = { uuid: 'shift-1', date: '2026-04-20', start_time: '10:00', end_time: '12:00' };
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(true);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([
+        { user_id: 'user-1', time_slot: '10:00-10:30' }
+      ]);
 
       const response = await request(app)
         .post('/api/special-shifts/shift-1/apply')
@@ -330,7 +363,7 @@ describe('Special Shifts API Routes', () => {
     });
 
     test('同じユーザーが異なるtime_slotに申請できる', async () => {
-      const mockShift = { uuid: 'shift-1' };
+      const mockShift = { uuid: 'shift-1', date: '2026-04-20', start_time: '10:00', end_time: '12:00' };
       const mockApp = {
         uuid: 'mock-uuid',
         special_shift_uuid: 'shift-1',
@@ -340,7 +373,9 @@ describe('Special Shifts API Routes', () => {
       };
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
       // 10:00-10:30 は申請済みだが 10:30-11:00 は未申請
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(false);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([
+        { user_id: 'user-1', time_slot: '10:00-10:30' }
+      ]);
       (SpecialShiftApplicationModel.create as jest.Mock).mockReturnValue(mockApp);
 
       const response = await request(app)
@@ -349,7 +384,6 @@ describe('Special Shifts API Routes', () => {
 
       expect(response.status).toBe(201);
       expect(response.body.success).toBe(true);
-      expect(SpecialShiftApplicationModel.checkDuplicate).toHaveBeenCalledWith('user-1', 'shift-1', '10:30-11:00');
     });
 
     test('必須フィールド(user_id)が不足している場合は400エラー', async () => {
@@ -383,9 +417,9 @@ describe('Special Shifts API Routes', () => {
     });
 
     test('申請作成失敗時は500エラー', async () => {
-      const mockShift = { uuid: 'shift-1' };
+      const mockShift = { uuid: 'shift-1', date: '2026-04-20', start_time: '10:00', end_time: '12:00' };
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(false);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
       (SpecialShiftApplicationModel.create as jest.Mock).mockReturnValue(null);
 
       const response = await request(app)
@@ -401,7 +435,7 @@ describe('Special Shifts API Routes', () => {
       const mockApp = { uuid: 'mock-uuid', special_shift_uuid: 'shift-1',
         user_id: 'user-1', user_name: 'ユーザー1', time_slot: '10:00-10:30' };
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(false);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
       (SpecialShiftApplicationModel.create as jest.Mock).mockReturnValue(mockApp);
 
       await request(app)
@@ -413,10 +447,10 @@ describe('Special Shifts API Routes', () => {
     });
 
     test('カレンダー同期完了前にレスポンスを返さない（race condition防止）', async () => {
-      const mockShift = { uuid: 'shift-1', date: '2026-04-20' };
+      const mockShift = { uuid: 'shift-1', date: '2026-04-20', start_time: '10:00', end_time: '12:00' };
       const mockApp = { uuid: 'mock-uuid', user_id: 'user-1', user_name: 'ユーザー1', time_slot: '10:00-10:30' };
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(false);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
       (SpecialShiftApplicationModel.create as jest.Mock).mockReturnValue(mockApp);
 
       // 解決を制御できる Promise（カレンダー同期を意図的に保留）
@@ -446,10 +480,10 @@ describe('Special Shifts API Routes', () => {
     });
 
     test('カレンダー同期失敗でも201を返す（非致命的エラー）', async () => {
-      const mockShift = { uuid: 'shift-1', date: '2026-04-20' };
+      const mockShift = { uuid: 'shift-1', date: '2026-04-20', start_time: '10:00', end_time: '12:00' };
       const mockApp = { uuid: 'mock-uuid', user_id: 'user-1', user_name: 'ユーザー1', time_slot: '10:00-10:30' };
       (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(mockShift);
-      (SpecialShiftApplicationModel.checkDuplicate as jest.Mock).mockReturnValue(false);
+      (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
       (SpecialShiftApplicationModel.create as jest.Mock).mockReturnValue(mockApp);
       (CalendarService.syncSpecialShiftApplicationsForUserAndDate as jest.Mock)
         .mockResolvedValue({ success: false, error: 'Calendar API error' });
@@ -473,6 +507,90 @@ describe('Special Shifts API Routes', () => {
 
       expect(response.status).toBe(500);
       expect(response.body.success).toBe(false);
+    });
+    describe('開始・終了時刻（5 分刻み）での申請', () => {
+      const shift = { uuid: 'shift-1', date: '2026-04-20', start_time: '10:00', end_time: '12:00' };
+      const apply = (time_slot: string, user_id = 'user-1') =>
+        request(app).post('/api/special-shifts/shift-1/apply').send({ user_id, user_name: 'ユーザー', time_slot });
+
+      beforeEach(() => {
+        (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue(shift);
+        (SpecialShiftApplicationModel.create as jest.Mock).mockImplementation((data: any) => ({ uuid: 'mock-uuid', ...data }));
+      });
+
+      test('特別シフトの時間内なら 5 分刻みの任意の時間帯で申請できる', async () => {
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
+
+        const response = await apply('10:15-11:40');
+
+        expect(response.status).toBe(201);
+        expect(SpecialShiftApplicationModel.create).toHaveBeenCalledWith(expect.objectContaining({ time_slot: '10:15-11:40' }));
+      });
+
+      test.each([
+        ['特別シフトの開始より前', '09:30-10:30'],
+        ['特別シフトの終了より後', '11:30-12:30'],
+        ['5分刻みでない', '10:03-11:00'],
+        ['開始が終了以降', '11:00-10:00'],
+      ])('時間帯が不正（%s）な場合は400エラー', async (_label, timeSlot) => {
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
+
+        const response = await apply(timeSlot);
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe('invalid_time_slot');
+        expect(SpecialShiftApplicationModel.create).not.toHaveBeenCalled();
+      });
+
+      test('自分の申請済み時間帯と重なる場合は409エラー', async () => {
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([
+          { user_id: 'user-1', time_slot: '10:00-10:30' }
+        ]);
+
+        const response = await apply('10:20-11:00');
+
+        expect(response.status).toBe(409);
+        expect(response.body.error).toBe('duplicate');
+      });
+
+      test('重なりチェックと申請の作成を同じトランザクション内で行う（同時申請対策）', async () => {
+        let checkedIn: number | null = null;
+        let createdIn: number | null = null;
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockImplementation(() => { checkedIn = mockTx.current; return []; });
+        (SpecialShiftApplicationModel.create as jest.Mock).mockImplementation((data: any) => { createdIn = mockTx.current; return { uuid: 'mock-uuid', ...data }; });
+
+        const response = await apply('10:00-11:00');
+
+        expect(response.status).toBe(201);
+        expect(checkedIn).not.toBeNull();
+        expect(createdIn).toBe(checkedIn);
+      });
+
+      test.each([
+        ['秒付き（HH:MM:SS）', '10:00:00', '12:00:00'],
+        ['日時（ISO 形式）', '1899-12-30T10:00:00.000Z', '1899-12-30T12:00:00.000Z'],
+      ])('特別シフトの時刻が %s で保存されていても申請できる', async (_label, start_time, end_time) => {
+        (SpecialShiftModel.getByUuid as jest.Mock).mockReturnValue({ ...shift, start_time, end_time });
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([]);
+
+        const ok = await apply('10:15-11:40');
+        expect(ok.status).toBe(201);
+
+        const outside = await apply('11:30-12:30');
+        expect(outside.status).toBe(400);
+        expect(outside.body.message).toContain('10:00〜12:00');
+      });
+
+      test('他のユーザーの申請と重なっても申請できる（特別シフトは人数制限なし）', async () => {
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockReturnValue([
+          { user_id: 'user-2', time_slot: '10:00-12:00' },
+          { user_id: 'user-3', time_slot: '10:00-12:00' }
+        ]);
+
+        const response = await apply('10:20-11:00');
+
+        expect(response.status).toBe(201);
+      });
     });
   });
 
