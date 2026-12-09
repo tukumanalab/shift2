@@ -14,8 +14,23 @@ jest.mock('uuid', () => ({
 jest.mock('../../models/Shift');
 jest.mock('../../models/CapacitySetting');
 jest.mock('../../services/CalendarService');
+// db.transaction のモック: 実行中のトランザクション ID を mockTx.current に記録する
+const mockTx = { current: null as number | null, seq: 0 };
 jest.mock('../../database/db', () => ({
+  __esModule: true,
   default: {
+    transaction: jest.fn((fn: (...args: any[]) => any) => {
+      const run = (...args: any[]) => {
+        const prev = mockTx.current;
+        mockTx.current = ++mockTx.seq;
+        try {
+          return fn(...args);
+        } finally {
+          mockTx.current = prev;
+        }
+      };
+      return Object.assign(run, { immediate: run, deferred: run, exclusive: run });
+    }),
     prepare: jest.fn().mockReturnValue({
       all: jest.fn().mockReturnValue([]),
       run: jest.fn()
@@ -459,6 +474,21 @@ describe('Shifts API Routes', () => {
       expect(CalendarService.addShiftToCalendar).toHaveBeenCalled();
     });
 
+    test('重なり・人数のチェックと作成を同じトランザクション内で行う（同時申請対策）', async () => {
+      mockDay(3);
+      let checkedIn: number | null = null;
+      let createdIn: number | null = null;
+      (ShiftModel.getByDate as jest.Mock).mockImplementation(() => { checkedIn = mockTx.current; return []; });
+      (ShiftModel.create as jest.Mock).mockImplementation((data: any) => { createdIn = mockTx.current; return { uuid: 'shift-1', ...data }; });
+      (CalendarService.addShiftToCalendar as jest.Mock).mockResolvedValue({ success: true });
+
+      const response = await post({ ...base, time_slot: '13:00-14:00' });
+
+      expect(response.status).toBe(201);
+      expect(checkedIn).not.toBeNull();
+      expect(createdIn).toBe(checkedIn);
+    });
+
     test('5分刻みの任意の時間帯で作成できる', async () => {
       mockDay(3);
       (ShiftModel.create as jest.Mock).mockReturnValue({ uuid: 'shift-1', ...base, time_slot: '13:15-15:40' });
@@ -580,6 +610,23 @@ describe('Shifts API Routes', () => {
         created: shifts.map((s, i) => ({ uuid: `new-${i}`, ...s })),
       }));
       (CalendarService.syncShiftsForUserAndDate as jest.Mock).mockResolvedValue({ success: true });
+    });
+
+    test('重なり・人数のチェックと一括作成を同じトランザクション内で行う（同時申請対策）', async () => {
+      mockDay(3);
+      let checkedIn: number | null = null;
+      let createdIn: number | null = null;
+      (ShiftModel.getByDate as jest.Mock).mockImplementation(() => { checkedIn = mockTx.current; return []; });
+      (ShiftModel.bulkCreate as jest.Mock).mockImplementation((shifts: any[]) => {
+        createdIn = mockTx.current;
+        return { success: shifts.length, failed: 0, duplicates: 0, created: [] };
+      });
+
+      const response = await post({ ...base, time_slots: ['13:00-14:00'] });
+
+      expect(response.status).toBe(200);
+      expect(checkedIn).not.toBeNull();
+      expect(createdIn).toBe(checkedIn);
     });
 
     test('複数シフトを一括作成し、自分の既存シフトと重なるものは duplicates になる', async () => {

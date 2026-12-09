@@ -14,8 +14,23 @@ jest.mock('uuid', () => ({
 jest.mock('../../models/SpecialShift');
 jest.mock('../../models/SpecialShiftApplication');
 jest.mock('../../services/CalendarService');
+// db.transaction のモック: 実行中のトランザクション ID を mockTx.current に記録する
+const mockTx = { current: null as number | null, seq: 0 };
 jest.mock('../../database/db', () => ({
+  __esModule: true,
   default: {
+    transaction: jest.fn((fn: (...args: any[]) => any) => {
+      const run = (...args: any[]) => {
+        const prev = mockTx.current;
+        mockTx.current = ++mockTx.seq;
+        try {
+          return fn(...args);
+        } finally {
+          mockTx.current = prev;
+        }
+      };
+      return Object.assign(run, { immediate: run, deferred: run, exclusive: run });
+    }),
     prepare: jest.fn().mockReturnValue({
       all: jest.fn().mockReturnValue([]),
       run: jest.fn(),
@@ -134,6 +149,22 @@ describe('Special Shifts API Routes', () => {
 
       expect(response.status).toBe(400);
       expect(response.body.success).toBe(false);
+    });
+
+    test.each([
+      ['5分刻みでない開始時刻', '13:07', '15:00'],
+      ['5分刻みでない終了時刻', '13:00', '15:02'],
+      ['秒付きの時刻', '13:00:00', '15:00:00'],
+      ['開始が終了以降', '15:00', '13:00'],
+      ['不正な形式', 'abc', '15:00'],
+    ])('開始・終了時刻が不正（%s）な場合は400エラー', async (_label, start_time, end_time) => {
+      const response = await request(app)
+        .post('/api/special-shifts')
+        .send({ date: '2026-04-20', name: '特別A', start_time, end_time, user_id: 'admin-1', user_name: '管理者' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('invalid_time');
+      expect(SpecialShiftModel.create).not.toHaveBeenCalled();
     });
 
     test('必須フィールドが不足している場合は400エラー', async () => {
@@ -519,6 +550,19 @@ describe('Special Shifts API Routes', () => {
 
         expect(response.status).toBe(409);
         expect(response.body.error).toBe('duplicate');
+      });
+
+      test('重なりチェックと申請の作成を同じトランザクション内で行う（同時申請対策）', async () => {
+        let checkedIn: number | null = null;
+        let createdIn: number | null = null;
+        (SpecialShiftApplicationModel.getBySpecialShiftUuid as jest.Mock).mockImplementation(() => { checkedIn = mockTx.current; return []; });
+        (SpecialShiftApplicationModel.create as jest.Mock).mockImplementation((data: any) => { createdIn = mockTx.current; return { uuid: 'mock-uuid', ...data }; });
+
+        const response = await apply('10:00-11:00');
+
+        expect(response.status).toBe(201);
+        expect(checkedIn).not.toBeNull();
+        expect(createdIn).toBe(checkedIn);
       });
 
       test('他のユーザーの申請と重なっても申請できる（特別シフトは人数制限なし）', async () => {

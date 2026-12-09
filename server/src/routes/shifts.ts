@@ -255,7 +255,15 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const { capacity, duplicates, capacityExceeded } = classifyRequestedSlots(user_id, date, [time_slot]);
+    // 重なり・人数のチェックと作成をひとつの IMMEDIATE トランザクションで行い、
+    // 同時に届いた申請がどちらもチェックを通って保存されるのを防ぐ
+    const { capacity, duplicates, capacityExceeded, shift } = db.transaction(() => {
+      const classified = classifyRequestedSlots(user_id, date, [time_slot]);
+      const created = classified.available.length > 0
+        ? ShiftModel.create({ user_id, user_name, date, time_slot })
+        : null;
+      return { ...classified, shift: created };
+    }).immediate();
 
     if (duplicates.length > 0) {
       return res.status(409).json({
@@ -272,13 +280,6 @@ router.post('/', async (req, res) => {
         message: `${date}の${time_slot}は人数制限（${capacity}人）に達している時間があります。`
       });
     }
-
-    const shift = ShiftModel.create({
-      user_id,
-      user_name,
-      date,
-      time_slot
-    });
 
     if (!shift) {
       return res.status(500).json({
@@ -344,21 +345,20 @@ router.post('/multiple', async (req, res) => {
       });
     }
 
+    // 重なり・人数のチェックと作成をひとつの IMMEDIATE トランザクションで行う（同時申請対策）
     const {
       available: availableSlots,
       duplicates: duplicateSlots,
-      capacityExceeded: capacityExceededSlots
-    } = classifyRequestedSlots(user_id, date, time_slots);
-
-    // 人数制限内の時間枠のみを作成
-    const shifts = availableSlots.map(time_slot => ({
-      user_id,
-      user_name,
-      date,
-      time_slot
-    }));
-
-    const result = ShiftModel.bulkCreate(shifts);
+      capacityExceeded: capacityExceededSlots,
+      result
+    } = db.transaction(() => {
+      const classified = classifyRequestedSlots(user_id, date, time_slots);
+      // 人数制限内の時間枠のみを作成
+      const created = ShiftModel.bulkCreate(
+        classified.available.map(time_slot => ({ user_id, user_name, date, time_slot }))
+      );
+      return { ...classified, result: created };
+    }).immediate();
 
     // カレンダーに同期（同期的に実行）
     // 作成されたシフトの(user_id, date)の組み合わせを収集

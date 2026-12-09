@@ -481,41 +481,61 @@ async function submitDateDetailShiftRequest() {
     submitBtn.innerHTML = '<span style="display: inline-block; margin-right: 5px;">⏳</span>申請中...';
 
     try {
-        // 通常シフト申請
+        // 通常シフト・特別シフトはそれぞれ独立して送信する。
+        // 一部が断られても保存できた分は保存されているので、全体を「失敗」にはせず、
+        // 断られた時間帯とその理由をまとめて知らせる
         const successSlots = [];
-        if (selectedRegularRange) {
-            const results = await API.createMultipleShifts({
-                user_id: currentUser.sub,
-                user_name: currentUser.name,
-                date: currentDetailDateKey,
-                time_slots: [selectedRegularRange]
-            });
-            if (!results.success) {
-                throw new Error(results.error || 'シフト申請に失敗しました');
-            }
-            successSlots.push(...(results.processed || []));
+        const failures = [];
+        const reasonFor = (result, fallback) => {
+            if (result && result.error === 'duplicate') return '申請済みの時間帯と重なっているため、申請できませんでした。';
+            return (result && result.message) || fallback;
+        };
 
-            if ((results.capacityExceeded || []).length > 0) {
-                alert(`${selectedRegularRange} は他の方の申請で満員の時間ができたため、申請できませんでした。時間帯を選び直してください。`);
-            } else if ((results.duplicates || []).length > 0) {
-                alert(`${selectedRegularRange} は申請済みの時間帯と重なっているため、申請できませんでした。`);
+        if (selectedRegularRange) {
+            try {
+                const results = await API.createMultipleShifts({
+                    user_id: currentUser.sub,
+                    user_name: currentUser.name,
+                    date: currentDetailDateKey,
+                    time_slots: [selectedRegularRange]
+                });
+                if (!results.success) {
+                    failures.push(`${selectedRegularRange}: ${reasonFor(results, '申請に失敗しました。')}`);
+                } else {
+                    successSlots.push(...(results.processed || []));
+                    if ((results.capacityExceeded || []).length > 0) {
+                        failures.push(`${selectedRegularRange} は他の方の申請で満員の時間ができたため、申請できませんでした。時間帯を選び直してください。`);
+                    } else if ((results.duplicates || []).length > 0) {
+                        failures.push(`${selectedRegularRange} は申請済みの時間帯と重なっているため、申請できませんでした。`);
+                    }
+                }
+            } catch (error) {
+                console.error('通常シフト申請に失敗しました:', error);
+                failures.push(`${selectedRegularRange}: 通信エラーのため申請できませんでした。`);
             }
         }
 
         // 特別シフト申請（特別シフトごとに選んだ 1 つの時間帯を送信）
         for (const [specialShiftUuid, range] of selectedSpecialRanges) {
-            const result = await API.applyForSpecialShift(specialShiftUuid, {
-                user_id: currentUser.sub,
-                user_name: currentUser.name,
-                time_slot: range
-            });
-            if (result.success) {
-                successSlots.push(range);
-            } else if (result.error === 'duplicate') {
-                alert(`${range} は申請済みの時間帯と重なっているため、申請できませんでした。`);
-            } else {
-                throw new Error(result.error || '特別シフト申請に失敗しました');
+            try {
+                const result = await API.applyForSpecialShift(specialShiftUuid, {
+                    user_id: currentUser.sub,
+                    user_name: currentUser.name,
+                    time_slot: range
+                });
+                if (result.success) {
+                    successSlots.push(range);
+                } else {
+                    failures.push(`${range}: ${reasonFor(result, '特別シフトの申請に失敗しました。')}`);
+                }
+            } catch (error) {
+                console.error('特別シフト申請に失敗しました:', error);
+                failures.push(`${range}: 通信エラーのため申請できませんでした。`);
             }
+        }
+
+        if (failures.length > 0) {
+            alert(failures.join('\n'));
         }
 
         // 申請した日付を保存（モーダルを閉じる前に）

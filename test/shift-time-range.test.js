@@ -298,6 +298,52 @@ describe('submitDateDetailShiftRequest', () => {
     expect(setScrollToShiftAfterLoad).toHaveBeenCalledWith({ date: '2026-12-14', timeSlots: ['10:15-11:40'] });
   });
 
+  test('通常シフトが保存できた後に特別シフトが invalid_time_slot で断られても「保存に失敗」とは言わず、保存できた分へ移動する', async () => {
+    selectedSpecial = { 'ss-1': '10:15-11:40' };
+    API.createMultipleShifts.mockResolvedValue({ success: true, processed: ['13:15-15:40'], duplicates: [], capacityExceeded: [] });
+    API.applyForSpecialShift.mockResolvedValue({
+      success: false,
+      error: 'invalid_time_slot',
+      message: '時間帯は 10:00〜11:00 の範囲で、5 分刻みで指定してください。',
+    });
+
+    await submitDateDetailShiftRequest();
+
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert.mock.calls[0][0]).toContain('10:15-11:40');
+    expect(alert.mock.calls[0][0]).toContain('時間帯は 10:00〜11:00 の範囲で');
+    expect(alert.mock.calls[0][0]).not.toContain('保存に失敗しました');
+    expect(setScrollToShiftAfterLoad).toHaveBeenCalledWith({ date: '2026-12-14', timeSlots: ['13:15-15:40'] });
+    expect(switchToTab).toHaveBeenCalledWith('my-shifts');
+  });
+
+  test('特別シフトの送信で通信エラーが起きても、他の特別シフトは送信し、保存できた分へ移動する', async () => {
+    selectedRange = null;
+    selectedSpecial = { 'ss-1': '10:15-11:40', 'ss-2': '14:00-15:00' };
+    API.applyForSpecialShift
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ success: true });
+
+    await submitDateDetailShiftRequest();
+
+    expect(API.applyForSpecialShift).toHaveBeenCalledTimes(2);
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert.mock.calls[0][0]).toContain('10:15-11:40');
+    expect(setScrollToShiftAfterLoad).toHaveBeenCalledWith({ date: '2026-12-14', timeSlots: ['14:00-15:00'] });
+  });
+
+  test('通常シフトが失敗しても特別シフトは送信する', async () => {
+    selectedSpecial = { 'ss-1': '10:15-11:40' };
+    API.createMultipleShifts.mockResolvedValue({ success: false, error: 'invalid_time_slot', message: '時間帯は 13:00〜18:00 の範囲で、5 分刻みで指定してください。' });
+    API.applyForSpecialShift.mockResolvedValue({ success: true });
+
+    await submitDateDetailShiftRequest();
+
+    expect(API.applyForSpecialShift).toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('13:15-15:40'));
+    expect(setScrollToShiftAfterLoad).toHaveBeenCalledWith({ date: '2026-12-14', timeSlots: ['10:15-11:40'] });
+  });
+
   test('時間帯も特別シフト枠も選ばれていなければ送信しない', async () => {
     selectedRange = null;
 
