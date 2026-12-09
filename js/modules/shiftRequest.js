@@ -308,18 +308,19 @@ function createTimeRangePicker({ windowStart, windowEnd, shifts, userId, capacit
 
     picker.append(row, status);
 
-    // 参考情報: 自分の申請済み時間帯 / 満員の時間帯
-    const addInfo = (label, ranges) => {
-        if (ranges.length === 0) return;
+    // 満員の時間帯: 時刻を選ぶ前に目に入るよう、選択欄の上に目立つ枠で表示する（人数制限のある通常シフトのみ）
+    const fullRanges = capacity === null ? [] : findFullTimeRanges(shifts, capacity);
+    if (fullRanges.length > 0) {
+        picker.insertBefore(createFullRangesNotice(fullRanges), row);
+    }
+
+    // 参考情報: 自分の申請済み時間帯
+    const mySlots = mergeConsecutiveTimeSlots(shifts.filter(s => s.user_id === userId).map(s => s.time_slot));
+    if (mySlots.length > 0) {
         const info = document.createElement('div');
         info.className = 'time-range-info';
-        info.textContent = `${label}: ${ranges.join('、')}`;
+        info.textContent = `あなたの申請済み: ${mySlots.join('、')}`;
         picker.appendChild(info);
-    };
-    const mySlots = shifts.filter(s => s.user_id === userId).map(s => s.time_slot);
-    addInfo('あなたの申請済み', mergeConsecutiveTimeSlots(mySlots));
-    if (capacity !== null) {
-        addInfo('満員の時間帯', findFullTimeRanges(shifts, capacity));
     }
 
     const messages = {
@@ -350,6 +351,29 @@ function createTimeRangePicker({ windowStart, windowEnd, shifts, userId, capacit
 
     status.textContent = messages.incomplete;
     return picker;
+}
+
+/**
+ * 満員の時間帯の表示（見出し + 時間帯ごとのラベル）
+ * @param {string[]} ranges - 満員の時間帯 "HH:MM-HH:MM"
+ * @returns {HTMLElement}
+ */
+function createFullRangesNotice(ranges) {
+    const notice = document.createElement('div');
+    notice.className = 'time-range-full';
+
+    const label = document.createElement('span');
+    label.className = 'time-range-full-label';
+    label.textContent = '満員の時間帯';
+    notice.appendChild(label);
+
+    ranges.forEach(range => {
+        const chip = document.createElement('span');
+        chip.className = 'time-range-full-chip';
+        chip.textContent = range;
+        notice.appendChild(chip);
+    });
+    return notice;
 }
 
 /**
