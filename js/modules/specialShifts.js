@@ -36,32 +36,38 @@ function openSpecialShiftModal(dateKey) {
 }
 
 /**
- * 時刻のselect要素を初期化する関数
+ * 開始・終了時刻の入力（時と分を別々に選ぶ）を初期化する
+ * 選んだ時刻は送信用の hidden input（#specialShiftStartTime / #specialShiftEndTime）に "HH:MM" で入れる
  */
 function initializeTimeSelects() {
-    const startTimeSelect = document.getElementById('specialShiftStartTime');
-    const endTimeSelect = document.getElementById('specialShiftEndTime');
+    const startInput = document.getElementById('specialShiftStartTime');
+    const endInput = document.getElementById('specialShiftEndTime');
+    const startContainer = document.getElementById('specialShiftStartTimeInput');
+    const endContainer = document.getElementById('specialShiftEndTimeInput');
 
     // 時間帯を生成（7:00から23:30まで、5 分刻み）
     const timeOptions = generateTimeOptions();
+    startInput.value = '';
+    endInput.value = '';
 
-    // 開始時刻のオプションを設定
-    startTimeSelect.innerHTML = '<option value="">選択してください</option>';
-    timeOptions.forEach(time => {
-        const option = document.createElement('option');
-        option.value = time;
-        option.textContent = time;
-        startTimeSelect.appendChild(option);
+    // 終了は開始より後の時刻だけ。開始が未選択なら選べない
+    const endControl = createHourMinuteSelect({
+        times: [],
+        label: '終了時刻',
+        onChange: (end) => { endInput.value = end; },
+    });
+    const startControl = createHourMinuteSelect({
+        times: timeOptions.slice(0, -1),
+        label: '開始時刻',
+        onChange: (start) => {
+            startInput.value = start;
+            endControl.setTimes(start ? timeOptions.filter(t => t > start) : []);
+            endInput.value = endControl.getValue();
+        },
     });
 
-    // 終了時刻のオプションを初期化
-    endTimeSelect.innerHTML = '<option value="">選択してください</option>';
-    endTimeSelect.disabled = true;
-
-    // 開始時刻が変更された時の処理
-    startTimeSelect.addEventListener('change', function() {
-        updateEndTimeOptions(this.value);
-    });
+    startContainer.replaceChildren(startControl);
+    endContainer.replaceChildren(endControl);
 }
 
 /**
@@ -76,35 +82,6 @@ function generateTimeOptions() {
         times.push(`${hh}:${mm}`);
     }
     return times;
-}
-
-/**
- * 終了時刻のオプションを更新する関数
- * @param {string} startTime - 開始時刻
- */
-function updateEndTimeOptions(startTime) {
-    const endTimeSelect = document.getElementById('specialShiftEndTime');
-
-    if (!startTime) {
-        endTimeSelect.innerHTML = '<option value="">選択してください</option>';
-        endTimeSelect.disabled = true;
-        return;
-    }
-
-    // 開始時刻より後の時刻のみを選択肢に追加
-    const timeOptions = generateTimeOptions();
-    const startIndex = timeOptions.indexOf(startTime);
-    const validEndTimes = timeOptions.slice(startIndex + 1);
-
-    endTimeSelect.innerHTML = '<option value="">選択してください</option>';
-    validEndTimes.forEach(time => {
-        const option = document.createElement('option');
-        option.value = time;
-        option.textContent = time;
-        endTimeSelect.appendChild(option);
-    });
-
-    endTimeSelect.disabled = false;
 }
 
 /**
@@ -592,5 +569,5 @@ async function handleDeleteSpecialShiftFromList(event) {
 // （ブラウザでは module が未定義のため no-op になる）
 // 方針: docs/refactoring/phase-1-test-foundation.md
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { formatSpecialShiftSchedule, generateTimeOptions, updateEndTimeOptions };
+    module.exports = { formatSpecialShiftSchedule, generateTimeOptions, initializeTimeSelects };
 }

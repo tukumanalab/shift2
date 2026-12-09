@@ -273,17 +273,25 @@ function createTimeRangePicker({ windowStart, windowEnd, shifts, userId, capacit
     const picker = document.createElement('div');
     picker.className = 'time-range-picker';
 
+    // 開始・終了はそれぞれ「時」と「分」を別々に選ぶ（長い時刻リストから探さずに済むように）
     const times = buildTimeOptions(windowStart, windowEnd);
-    const createSelect = (className, label, options) => {
-        const select = document.createElement('select');
-        select.className = className;
-        select.setAttribute('aria-label', label);
-        select.appendChild(new Option('--:--', ''));
-        options.forEach(t => select.appendChild(new Option(t, t)));
-        return select;
-    };
-    const startSelect = createSelect('time-range-start', '開始時刻', times.slice(0, -1));
-    const endSelect = createSelect('time-range-end', '終了時刻', times.slice(1));
+    const endTimesAfter = (start) => (start ? times.filter(t => t > start) : times.slice(1));
+    const startSelect = createHourMinuteSelect({
+        times: times.slice(0, -1),
+        label: '開始時刻',
+        className: 'time-range-start',
+        onChange: (start) => {
+            // 終了は開始より後の時刻だけ選べるようにする（選択中の終了が範囲外になれば未選択に戻る）
+            endSelect.setTimes(endTimesAfter(start));
+            update();
+        },
+    });
+    const endSelect = createHourMinuteSelect({
+        times: endTimesAfter(''),
+        label: '終了時刻',
+        className: 'time-range-end',
+        onChange: () => update(),
+    });
 
     const row = document.createElement('div');
     row.className = 'time-range-row';
@@ -322,8 +330,8 @@ function createTimeRangePicker({ windowStart, windowEnd, shifts, userId, capacit
     };
 
     const update = () => {
-        const start = startSelect.value;
-        const end = endSelect.value;
+        const start = startSelect.getValue();
+        const end = endSelect.getValue();
         const result = evaluateTimeRange(shifts, userId, capacity, start, end);
 
         onSelect(result.ok ? `${start}-${end}` : null);
@@ -339,15 +347,6 @@ function createTimeRangePicker({ windowStart, windowEnd, shifts, userId, capacit
         }
         updateSubmitButton();
     };
-
-    startSelect.addEventListener('change', () => {
-        // 開始を変えたとき、終了が開始以前なら終了を未選択に戻す
-        if (endSelect.value && endSelect.value <= startSelect.value) {
-            endSelect.value = '';
-        }
-        update();
-    });
-    endSelect.addEventListener('change', update);
 
     status.textContent = messages.incomplete;
     return picker;

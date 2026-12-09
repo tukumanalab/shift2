@@ -138,7 +138,7 @@ remainingSlots = configuredCapacity - currentApplications
 - 年度全体に対して自動初期化
 
 #### 時間枠生成
-- 通常シフトは開始・終了の選択肢を 5 分刻みで生成 (`buildRegularShiftTimeOptions`)
+- 申請画面・特別シフト追加フォームとも、開始・終了の時刻を「時」と「分（5 分刻み）」の 2 つのセレクトで選ぶ (`createHourMinuteSelect` in utils.js、選択肢は `buildTimeOptions`)
 - 時間範囲は柔軟に設定可能
 
 ### 開発とデプロイ

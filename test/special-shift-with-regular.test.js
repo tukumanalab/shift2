@@ -1,3 +1,6 @@
+// 時・分セレクト（utils.js のグローバル関数）
+global.createHourMinuteSelect = require('../js/modules/utils.js').createHourMinuteSelect;
+
 /**
  * 特別シフトがある日の通常シフト申請に関するテスト
  *
@@ -95,8 +98,9 @@ describe('openDateDetailModal の DOM 出力', () => {
   });
 
   const pickers = () => mockContainer.querySelectorAll('.time-range-picker');
+  // 開始時刻の「時」の選択肢
   const startOptions = (picker) =>
-    Array.from(picker.querySelector('.time-range-start').options).map(o => o.value).filter(Boolean);
+    Array.from(picker.querySelector('.time-range-start .hm-hour').options).map(o => o.value).filter(Boolean);
 
   test('通常シフトのみの日: 13:00〜の時間帯選択が 1 つ表示される', async () => {
     setup({ maxCapacity: 3 });
@@ -104,7 +108,7 @@ describe('openDateDetailModal の DOM 出力', () => {
     await openDateDetailModal('2026-04-17');
 
     expect(pickers().length).toBe(1);
-    expect(startOptions(pickers()[0])[0]).toBe('13:00');
+    expect(startOptions(pickers()[0])[0]).toBe('13');
     expect(mockContainer.querySelector('.special-shift-heading')).toBeNull();
     expect(mockModal.style.display).toBe('flex');
   });
@@ -115,7 +119,7 @@ describe('openDateDetailModal の DOM 出力', () => {
     await openDateDetailModal('2026-04-20');
 
     expect(pickers().length).toBe(1);
-    expect(startOptions(pickers()[0])[0]).toBe('10:00');
+    expect(startOptions(pickers()[0])[0]).toBe('10');
     expect(mockContainer.querySelector('.regular-shift-heading')).toBeNull();
   });
 
@@ -125,8 +129,8 @@ describe('openDateDetailModal の DOM 出力', () => {
     await openDateDetailModal('2026-04-17');
 
     expect(pickers().length).toBe(2);
-    expect(startOptions(pickers()[0])[0]).toBe('10:00');
-    expect(startOptions(pickers()[1])[0]).toBe('13:00');
+    expect(startOptions(pickers()[0])[0]).toBe('10');
+    expect(startOptions(pickers()[1])[0]).toBe('13');
     expect(mockContainer.querySelector('.regular-shift-heading')).not.toBeNull();
     expect(mockModal.style.display).toBe('flex');
   });
@@ -176,7 +180,7 @@ describe('openDateDetailModal の DOM 出力', () => {
     await openDateDetailModal('2026-04-17');
 
     expect(pickers().length).toBe(1);
-    expect(startOptions(pickers()[0])[0]).toBe('13:00');
+    expect(startOptions(pickers()[0])[0]).toBe('13');
     expect(mockContainer.querySelectorAll('.time-range-load-error').length).toBe(1);
     expect(mockModal.style.display).toBe('flex');
   });

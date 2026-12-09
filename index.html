@@ -1861,6 +1861,32 @@
             background: #fff;
         }
 
+        /* 時と分を別々に選ぶ時刻入力（申請画面・特別シフト追加フォーム共通） */
+        .hour-minute-select {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .hour-minute-select .hm-separator {
+            font-weight: bold;
+        }
+
+        .hour-minute-select select:disabled {
+            background: #f5f5f5;
+            color: #aaa;
+        }
+
+        .form-group .hour-minute-select {
+            display: flex;
+        }
+
+        .form-group .hour-minute-select select {
+            flex: 1;
+            width: auto;
+            font-size: 16px; /* iOS でのズーム防止 */
+        }
+
         .time-range-status {
             margin-top: 10px;
             text-align: center;
@@ -2866,16 +2892,14 @@
                         <input type="text" id="specialShiftName" name="name" placeholder="例：夏期特別シフト" required style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:14px;">
                     </div>
                     <div class="form-group">
-                        <label for="specialShiftStartTime">開始時刻:</label>
-                        <select id="specialShiftStartTime" name="startTime" required>
-                            <option value="">選択してください</option>
-                        </select>
+                        <label>開始時刻:</label>
+                        <input type="hidden" id="specialShiftStartTime" name="startTime">
+                        <div id="specialShiftStartTimeInput"></div>
                     </div>
                     <div class="form-group">
-                        <label for="specialShiftEndTime">終了時刻:</label>
-                        <select id="specialShiftEndTime" name="endTime" required>
-                            <option value="">選択してください</option>
-                        </select>
+                        <label>終了時刻:</label>
+                        <input type="hidden" id="specialShiftEndTime" name="endTime">
+                        <div id="specialShiftEndTimeInput"></div>
                     </div>
                     <div id="specialShiftError" class="error-message" style="display: none;"></div>
                 </form>

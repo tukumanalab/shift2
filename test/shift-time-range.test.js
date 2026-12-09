@@ -1,3 +1,6 @@
+// 時・分セレクト（utils.js のグローバル関数）
+global.createHourMinuteSelect = require('../js/modules/utils.js').createHourMinuteSelect;
+
 /**
  * 通常シフト・特別シフトを「開始・終了時刻（5 分刻み）」で申請するためのロジックのテスト
  * 実コード（js/modules/shiftRequest.js）を直接 import して検証する
@@ -128,18 +131,49 @@ describe('createRegularRangePicker / createSpecialRangePicker / updateSubmitButt
     };
   };
 
-  const choose = (select, value) => {
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
+  // 時・分のセレクトで時刻を選ぶ
+  const choose = (control, value) => {
+    const [h, m] = value.split(':');
+    const hour = control.querySelector('.hm-hour');
+    hour.value = h;
+    hour.dispatchEvent(new Event('change'));
+    const minute = control.querySelector('.hm-minute');
+    minute.value = m;
+    minute.dispatchEvent(new Event('change'));
+  };
+  const hours = (control) => Array.from(control.querySelector('.hm-hour').options).map(o => o.value).filter(Boolean);
+  const minutesAt = (control, h) => {
+    const hour = control.querySelector('.hm-hour');
+    hour.value = h;
+    hour.dispatchEvent(new Event('change'));
+    return Array.from(control.querySelector('.hm-minute').options).map(o => o.value).filter(Boolean);
   };
 
-  test('開始は 13:00〜17:55、終了は 13:05〜18:00 の 5 分刻みで選べる', () => {
+  test('開始は 13:00〜17:55、終了は 13:05〜18:00 を時と分（5 分刻み）で選べる', () => {
+    // 開始を選ぶと終了の選択肢が絞られるため、終了を先に確認する
     const { start, end } = render([]);
-    const values = (sel) => Array.from(sel.options).map(o => o.value).filter(Boolean);
-    expect(values(start)[0]).toBe('13:00');
-    expect(values(start).slice(-1)[0]).toBe('17:55');
-    expect(values(end)[0]).toBe('13:05');
-    expect(values(end).slice(-1)[0]).toBe('18:00');
+    expect(hours(end)).toEqual(['13', '14', '15', '16', '17', '18']);
+    expect(minutesAt(end, '18')).toEqual(['00']);
+    expect(hours(start)).toEqual(['13', '14', '15', '16', '17']);
+    expect(minutesAt(start, '17').slice(-1)[0]).toBe('55');
+  });
+
+  test('開始を選ぶと、終了は開始より後の時刻だけ選べる', () => {
+    const { start, end } = render([]);
+    choose(start, '14:20');
+
+    expect(hours(end)[0]).toBe('14');
+    expect(minutesAt(end, '14')[0]).toBe('25');
+  });
+
+  test('開始を終了以降に変えると終了は未選択に戻る', () => {
+    const { start, end } = render([]);
+    choose(start, '13:00');
+    choose(end, '14:00');
+    choose(start, '15:00');
+
+    expect(end.getValue()).toBe('');
+    expect(selectedRange).toBeNull();
   });
 
   test('有効な時間帯を選ぶと選択状態になり、申請ボタンが有効になる', () => {
@@ -190,11 +224,12 @@ describe('createRegularRangePicker / createSpecialRangePicker / updateSubmitButt
 
   test('特別シフト: 選択肢は特別シフトの時間内（開始 10:00〜11:55、終了 10:05〜12:00）', () => {
     const { start, end } = renderSpecial([]);
-    const values = (sel) => Array.from(sel.options).map(o => o.value).filter(Boolean);
-    expect(values(start)[0]).toBe('10:00');
-    expect(values(start).slice(-1)[0]).toBe('11:55');
-    expect(values(end)[0]).toBe('10:05');
-    expect(values(end).slice(-1)[0]).toBe('12:00');
+    expect(hours(end)).toEqual(['10', '11', '12']);
+    expect(minutesAt(end, '10')[0]).toBe('05');
+    expect(minutesAt(end, '12')).toEqual(['00']);
+    expect(hours(start)).toEqual(['10', '11']);
+    expect(minutesAt(start, '10')[0]).toBe('00');
+    expect(minutesAt(start, '11').slice(-1)[0]).toBe('55');
   });
 
   test('特別シフト: 選んだ時間帯が特別シフトごとに選択され、残り枠は表示しない', () => {

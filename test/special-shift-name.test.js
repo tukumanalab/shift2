@@ -1,3 +1,6 @@
+// 時・分セレクト（utils.js のグローバル関数）
+global.createHourMinuteSelect = require('../js/modules/utils.js').createHourMinuteSelect;
+
 /**
  * 特別シフトに名前をつけ、申請時に表示するテスト（TDD）
  */
